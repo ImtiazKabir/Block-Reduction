@@ -3,7 +3,7 @@ import { Diagram, DNode, DEdge } from '../model/graph';
 import { layout } from '../model/layout';
 
 /** Tiny builder: presets are described by topology only; positions come from auto-layout. */
-class B {
+export class B {
   nodes: DNode[] = [];
   edges: DEdge[] = [];
   seq = 0;
@@ -35,6 +35,10 @@ class B {
       prev = id;
     }
     return this;
+  }
+  /** id of the wire from → to */
+  edge(from: string, to: string): string {
+    return this.edges.find((e) => e.from === from && e.to === to)!.id;
   }
   done(): Diagram {
     return layout({ nodes: this.nodes, edges: this.edges, seq: this.seq });

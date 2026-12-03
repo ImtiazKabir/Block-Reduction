@@ -11,7 +11,7 @@ import { PRESETS } from './presets';
 import { Canvas } from './ui/Canvas';
 import { Anim, Cls, Frame, animTotal, frameAt, staticFrame } from './ui/animate';
 import { Tex } from './ui/Math';
-import { RulesPanel, AlgorithmBox, algoStep, SaveDialog, OpenDialog, HelpDialog } from './ui/panels';
+import { RulesPanel, AlgorithmBox, algoStep, SaveDialog, OpenDialog, HelpDialog, DemoDialog } from './ui/panels';
 import { addPart, connect, splitEdge, deleteItems, moveNode } from './ui/editorOps';
 import { saveAs, autosave, loadAutosave, readShareHash, shareUrl, downloadJson, readJsonFile } from './ui/storage';
 import { Pt } from './model/geometry';
@@ -79,6 +79,7 @@ export default function App() {
   const [modal, setModal] = useState<null | 'open' | 'save' | 'help'>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [demoRule, setDemoRule] = useState<number | null>(null);
   const [bw, setBw] = useState<boolean>(() => {
     try {
       return localStorage.getItem('bdr.bw') === '1';
@@ -214,7 +215,7 @@ export default function App() {
       return false;
     }
     const r = out.result;
-    const next = relayout ? layout(r.diagram) : r.diagram;
+    const next = relayout ? layout(r.diagram, current) : r.diagram;
     setHist((h) => [...h.slice(0, pos + 1), { d: next, step: { ruleId: rid, result: r, auto } }]);
     setPos(pos + 1);
     setRsel(emptySelection());
@@ -295,7 +296,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || modal) return;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || modal || demoRule) return;
       if (e.key === 'Escape') {
         setBsel(emptySelection());
         setRsel(emptySelection());
@@ -696,6 +697,10 @@ export default function App() {
               active={activeRule}
               hinted={hint?.rule.id ?? null}
               onSelect={(id) => setRuleId(ruleId === id ? null : id)}
+              onDemo={(id) => {
+                setPlaying(false);
+                setDemoRule(id);
+              }}
               onApply={() => ruleId && doMove(ruleId, rsel, false)}
               canApply={!!ruleId && !anim && !reduced}
             />
@@ -870,6 +875,7 @@ export default function App() {
         />
       )}
       {modal === 'help' && <HelpDialog onClose={() => setModal(null)} />}
+      {demoRule != null && <DemoDialog ruleId={demoRule} onClose={() => setDemoRule(null)} />}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );

@@ -14,7 +14,7 @@ export interface Analysis {
   col: Map<string, number>;
 }
 
-export function analyze(d: Diagram): Analysis {
+export function analyze(d: Diagram, hint?: Diagram): Analysis {
   const R = d.nodes.find((n) => n.kind === 'input');
   const C = d.nodes.find((n) => n.kind === 'output');
   const backEdges = new Set<string>();
@@ -46,6 +46,50 @@ export function analyze(d: Diagram): Analysis {
     forward.add(x);
     for (const e of dag) if (e.to === x) stack.push(e.from);
   }
+  // Continuity with the previous step: nodes that were drawn on a feedback row
+  // stay feedback nodes, together with new take-off points they feed. (After
+  // shifting a take-off point across an adder, a feedback block can also feed
+  // a forward branch, which would otherwise pull it onto the main line.)
+  const wasMain = new Set<string>();
+  if (hint) {
+    const hR = hint.nodes.find((n) => n.kind === 'input');
+    const prev = new Map(hint.nodes.map((n) => [n.id, n]));
+    if (hR) for (const n of hint.nodes) if (Math.abs(n.y - hR.y) < 5) wasMain.add(n.id);
+    if (hR) {
+      const fb = new Set<string>();
+      for (const n of d.nodes) {
+        const h = prev.get(n.id);
+        if (h && h.y > hR.y + 5 && n.kind !== 'input' && n.kind !== 'output') fb.add(n.id);
+      }
+      for (let grew = true; grew; ) {
+        grew = false;
+        for (const n of d.nodes) {
+          if (fb.has(n.id) || prev.has(n.id) || n.kind !== 'takeoff') continue;
+          const i = inEdges(d, n.id)[0];
+          if (i && fb.has(i.from)) {
+            fb.add(n.id);
+            grew = true;
+          }
+        }
+      }
+      if ([...fb].some((id) => forward.has(id))) {
+        const cand = new Set([...forward].filter((id) => !fb.has(id)));
+        const seen = new Set<string>([R.id]);
+        const st = [R.id];
+        while (st.length) {
+          const x = st.pop()!;
+          for (const e of dag) if (e.from === x && cand.has(e.to) && !seen.has(e.to)) {
+            seen.add(e.to);
+            st.push(e.to);
+          }
+        }
+        if (seen.has(C.id)) {
+          forward.clear();
+          cand.forEach((id) => forward.add(id));
+        }
+      }
+    }
+  }
   // longest-path columns over forward nodes
   const fEdges = dag.filter((e) => forward.has(e.from) && forward.has(e.to));
   const indeg = new Map<string, number>();
@@ -68,7 +112,7 @@ export function analyze(d: Diagram): Analysis {
   const score = new Map<string, number>();
   const best = new Map<string, string>();
   for (const id of order) {
-    const w = byKind(d, id) === 'summer' ? 100 : 1;
+    const w = (byKind(d, id) === 'summer' ? 100 : 1) + (wasMain.has(id) ? 150 : 0);
     let s = id === R.id ? 0 : -Infinity;
     for (const e of fEdges)
       if (e.to === id && score.has(e.from)) {
@@ -116,9 +160,10 @@ function components(d: Diagram, ids: Set<string>): string[][] {
 
 const GAP = 54;
 
-export function layout(src: Diagram): Diagram {
+/** Lay out `src`; `hint` (the previous step's diagram) keeps feedback paths below the main line. */
+export function layout(src: Diagram, hint?: Diagram): Diagram {
   const d = cloneDiagram(src);
-  const A = analyze(d);
+  const A = analyze(d, hint);
   const byId = new Map(d.nodes.map((n) => [n.id, n]));
   const size = new Map(d.nodes.map((n) => [n.id, nodeSize(n)]));
   if (A.forward.size === 0) return d;

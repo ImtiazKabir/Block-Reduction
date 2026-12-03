@@ -45,7 +45,7 @@ export function computerSolution(original: Diagram, title: string): Solution {
   const sol = solve(original);
   let before = original;
   const steps: SolStep[] = sol.steps.map((s) => {
-    const after = layout(s.result.diagram);
+    const after = layout(s.result.diagram, before);
     const st = { ruleId: s.move.rule.id, result: s.result, before, after, auto: true };
     before = after;
     return st;

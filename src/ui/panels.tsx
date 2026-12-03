@@ -1,5 +1,9 @@
-import React, { useRef, useState } from 'react';
-import { RULES } from '../rules';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { RULES, applyRule } from '../rules';
+import { demoFor } from '../rules/demos';
+import { layout } from '../model/layout';
+import { Canvas } from './Canvas';
+import { Anim, animTotal, frameAt, staticFrame } from './animate';
 import { Rule } from '../rules/types';
 import { Tex } from './Math';
 import { listSaves, deleteSave, SaveEntry } from './storage';
@@ -11,6 +15,7 @@ export function RulesPanel(props: {
   active: number | null;
   hinted: number | null;
   onSelect: (id: number) => void;
+  onDemo: (id: number) => void;
   onApply: () => void;
   canApply: boolean;
 }) {
@@ -24,10 +29,15 @@ export function RulesPanel(props: {
             key={r.id}
             className={`rule ${open ? 'open' : ''} ${props.active === r.id ? 'active' : ''} ${props.hinted === r.id ? 'hinted' : ''}`}
           >
-            <button className="rule-head" onClick={() => props.onSelect(r.id)} aria-expanded={open}>
-              <span className="rule-num">{r.id}</span>
-              <span className="rule-name">{r.name}</span>
-            </button>
+            <div className="rule-head">
+              <button className="rule-title" onClick={() => props.onSelect(r.id)} aria-expanded={open}>
+                <span className="rule-num">{r.id}</span>
+                <span className="rule-name">{r.name}</span>
+              </button>
+              <button className="demo-btn" onClick={() => props.onDemo(r.id)} title={`Watch a short animation of rule ${r.id}`} aria-label={`Demo of rule ${r.id}`}>
+                ▶ Demo
+              </button>
+            </div>
             {open && (
               <div className="rule-body">
                 <p>{r.statement}</p>
@@ -88,10 +98,15 @@ export function AlgorithmBox({ current, done }: { current: number | null; done: 
 
 /* ----------------------------- modal ------------------------------ */
 
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [onClose]);
   return (
     <div className="modal-back" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-label={title}>
+      <div className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
           <h3>{title}</h3>
           <button className="icon" onClick={onClose} aria-label="Close">
@@ -228,6 +243,101 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
             <kbd>Delete</kbd> removes the selection (build mode) · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>Esc</kbd> clears the selection
           </li>
         </ul>
+      </div>
+    </Modal>
+  );
+}
+
+/* --------------------------- rule demo ---------------------------- */
+
+const INTRO = 1100, HL = 1100, MORPH = 1500, SETTLE = 900, HOLD = 1800;
+const CYCLE = INTRO + HL + MORPH + SETTLE + HOLD;
+const PHASES: [string, number][] = [
+  ['Before', INTRO],
+  ['Rule in action', HL],
+  ['Transforming', MORPH],
+  ['Result', SETTLE + HOLD],
+];
+
+export function DemoDialog({ ruleId, onClose }: { ruleId: number; onClose: () => void }) {
+  const rule = RULES.find((r) => r.id === ruleId)!;
+  const data = useMemo(() => {
+    const { diagram, sel } = demoFor(ruleId);
+    const out = applyRule(rule, diagram, sel);
+    if (!out.ok) return null;
+    return { before: diagram, after: layout(out.result.diagram, diagram), result: out.result };
+  }, [ruleId, rule]);
+
+  const startRef = useRef(performance.now());
+  const [elapsed, setElapsed] = useState(0);
+  const [paused, setPaused] = useState(false);
+
+  useEffect(() => {
+    if (paused) return;
+    let raf = 0;
+    const tick = () => {
+      setElapsed((performance.now() - startRef.current) % CYCLE);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [paused]);
+
+  if (!data) return null;
+  const anim: Anim = { from: data.before, to: data.after, result: data.result, ruleId, start: INTRO, hl: HL, morph: MORPH, settle: SETTLE };
+  const frame =
+    elapsed < INTRO ? staticFrame(data.before) : elapsed < INTRO + animTotal(anim) ? frameAt(anim, elapsed) : staticFrame(data.after);
+  // keep the view steady across the whole loop
+  frame.bounds = [data.before, data.after];
+
+  let acc = 0;
+  const phase = PHASES.findIndex(([, d]) => (acc += d) > elapsed);
+
+  return (
+    <Modal title={`Rule ${rule.id}: ${rule.name}`} onClose={onClose} wide>
+      <p className="demo-statement">{rule.statement}</p>
+      <div className="demo-phases" aria-live="polite">
+        {PHASES.map(([label], i) => (
+          <span key={label} className={i === phase ? 'on' : ''}>
+            {label}
+          </span>
+        ))}
+      </div>
+      <div className="demo-canvas">
+        <Canvas frame={frame} mode="reduce" />
+      </div>
+      <div className={`demo-explain ${phase >= 2 ? 'show' : ''}`}>
+        <p>{data.result.explanation}</p>
+        {data.result.latex && <Tex tex={data.result.latex} display />}
+      </div>
+      <div className="row between">
+        <span className="rule-formula demo-formula">
+          <Tex tex={rule.formula} />
+        </span>
+        <div className="row">
+          <button
+            onClick={() => {
+              if (paused) {
+                startRef.current = performance.now() - elapsed;
+                setPaused(false);
+              } else setPaused(true);
+            }}
+          >
+            {paused ? '▶ Play' : '❚❚ Pause'}
+          </button>
+          <button
+            onClick={() => {
+              startRef.current = performance.now();
+              setElapsed(0);
+              setPaused(false);
+            }}
+          >
+            ⟲ Replay
+          </button>
+          <button className="primary" onClick={onClose}>
+            Close
+          </button>
+        </div>
       </div>
     </Modal>
   );

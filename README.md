@@ -18,6 +18,7 @@ Students build a block diagram from input **R** to output **C** (or pick one of 
   8. Rearrangement of adders
   9. Shifting an adder before a block
   10. Shifting an adder after a block
+- **Rule demos**: every rule has a **▶ Demo** button that opens a looping animation of just that rule on a minimal textbook diagram (before → rule in action → transforming → result), with its statement and worked step.
 - **Hint / Auto step / Auto play** follow the algorithm taught in class: series → parallel → feedback, then shift take-off points or adders when stuck. A breadth-first search picks the shortest sequence of shifts that unlocks the next reduction.
 - **Animations** run in three phases: the components in action glow orange, the diagram morphs, and new components glow green.
 - **Solution PDF**: download a worked solution containing the question, every transformation (before/after diagrams with highlights, explanation and symbolic working), and the final transfer function and impulse response. It uses the student's own steps if they finished the reduction, otherwise the computer's. All text, formulas and diagram labels are real, selectable PDF text and the diagrams are vector graphics. B&W mode carries over to the PDF.

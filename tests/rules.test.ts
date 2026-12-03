@@ -39,7 +39,7 @@ describe('every rule preserves C/R on every preset (random walks)', () => {
           }
           const m = moves[Math.floor(rnd() * moves.length)];
           const out = applyRule(m.r, d, m.sel);
-          if (out.ok) d = layout(out.result.diagram);
+          if (out.ok) d = layout(out.result.diagram, d);
         }
       }
     });
