@@ -926,3 +926,175 @@ kbd {
 .bw .legend .l-hl { border-color: #000; border-width: 3.5px; background: #bdbdbd; }
 .bw .legend .l-new { border-color: #000; border-style: dashed; background: #fff; }
 .bw .legend .l-hint { border-color: #000; border-style: dotted; background: #f2f2f2; }
+
+/* ------------------------- solution PDF document --------------------- */
+.pdf-host {
+  position: fixed;
+  left: -12000px;
+  top: 0;
+  width: 760px;
+  background: #fff;
+  color: #111;
+  pointer-events: none;
+}
+.pdf-doc {
+  font: 13.5px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, sans-serif;
+  color: #111;
+}
+.pdf-block {
+  background: #fff;
+  padding: 10px 6px 14px;
+}
+.pdf-title {
+  border-bottom: 2px solid #111;
+  padding-bottom: 8px;
+  margin-bottom: 12px;
+}
+.pdf-title h1 {
+  font-size: 22px;
+  margin: 0;
+}
+.pdf-title p {
+  margin: 2px 0 0;
+  color: #555;
+}
+.pdf-doc h2 {
+  font-size: 17px;
+  margin: 6px 0 6px;
+  color: #111;
+}
+.pdf-doc h3 {
+  font-size: 15px;
+  margin: 4px 0 6px;
+  color: #111;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.pdf-doc p {
+  margin: 0 0 8px;
+}
+.pdf-step {
+  border-top: 1px solid #ccc;
+}
+.pdf-rule {
+  font-style: italic;
+  color: #444;
+  font-size: 12.5px;
+}
+.pdf-fig {
+  margin: 6px 0 4px;
+  text-align: center;
+}
+.pdf-fig .canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 200px;
+  min-height: 0;
+  border: 1px solid #ddd;
+  box-shadow: none;
+  border-radius: 6px;
+}
+.pdf-fig.small .canvas {
+  max-height: 170px;
+}
+.pdf-block:first-child .pdf-fig .canvas {
+  max-height: 280px;
+}
+.pdf-fig figcaption {
+  font-size: 11.5px;
+  color: #555;
+  margin-top: 3px;
+}
+.pdf-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-top: 6px;
+}
+.pdf-row .pdf-work {
+  flex: 1 1 52%;
+  margin: 0;
+  min-width: 0;
+}
+.pdf-row .pdf-fig {
+  flex: 1 1 48%;
+  margin: 0;
+  min-width: 0;
+}
+.pdf-work {
+  background: #f6f7f9;
+  border-left: 3px solid #2563eb;
+  padding: 8px 12px;
+  margin: 8px 0;
+}
+.bw .pdf-work {
+  border-left-color: #000;
+}
+.pdf-math {
+  font-size: 15px;
+  overflow: hidden;
+  margin-top: 6px;
+  padding: 2px 8px;
+  border-left: 3px solid #2563eb;
+  background: #f6f7f9;
+}
+.bw .pdf-math {
+  border-left-color: #000;
+}
+.pdf-notes {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: #444;
+}
+.pdf-algo {
+  margin: 0 0 8px;
+  padding-left: 22px;
+}
+.pdf-legend .k-hl {
+  background: var(--hl-soft);
+  border: 2px solid var(--hl);
+  padding: 0 4px;
+  border-radius: 3px;
+}
+.pdf-legend .k-new {
+  border: 2px solid var(--new);
+  padding: 0 4px;
+  border-radius: 3px;
+}
+.bw .pdf-legend .k-hl {
+  background: #bdbdbd;
+  border: 3px solid #000;
+}
+.bw .pdf-legend .k-new {
+  border: 2px dashed #000;
+}
+.pdf-answer {
+  border: 2px solid #111;
+  border-radius: 6px;
+  padding: 6px 12px;
+  margin: 6px 0 10px;
+  font-size: 17px;
+  overflow: hidden;
+}
+.pdf-small {
+  font-size: 12px;
+  color: #444;
+}
+.pdf-ok {
+  color: #15803d;
+  font-weight: 600;
+}
+.pdf-bad {
+  color: #b91c1c;
+  font-weight: 600;
+}
+.bw .pdf-ok,
+.bw .pdf-bad {
+  color: #000;
+}
+/* don't pulse in the static export */
+.pdf-host .node.hl {
+  animation: none;
+}

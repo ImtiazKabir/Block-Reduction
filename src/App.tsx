@@ -15,6 +15,7 @@ import { RulesPanel, AlgorithmBox, algoStep, SaveDialog, OpenDialog, HelpDialog 
 import { addPart, connect, splitEdge, deleteItems, moveNode } from './ui/editorOps';
 import { saveAs, autosave, loadAutosave, readShareHash, shareUrl, downloadJson, readJsonFile } from './ui/storage';
 import { Pt } from './model/geometry';
+import { computerSolution, finish, downloadSolutionPdf, Solution } from './ui/solutionPdf';
 
 type Mode = 'build' | 'reduce';
 interface Hist {
@@ -77,6 +78,7 @@ export default function App() {
   const [showAnswer, setShowAnswer] = useState(false);
   const [modal, setModal] = useState<null | 'open' | 'save' | 'help'>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const [bw, setBw] = useState<boolean>(() => {
     try {
       return localStorage.getItem('bdr.bw') === '1';
@@ -460,6 +462,40 @@ export default function App() {
     }
   };
 
+  /** The student's own completed path if there is one, otherwise the computer's. */
+  const makeSolution = (): Solution | null => {
+    if (mode === 'reduce' && hist.length) {
+      const last = hist[hist.length - 1].d;
+      if (hist.length > 1 && isReduced(last)) {
+        const steps = hist.slice(1).map((h, i) => ({ ...h.step!, before: hist[i].d, after: h.d }));
+        return finish(name, hist[0].d, steps, steps.some((x) => !x.auto) ? 'student' : 'computer');
+      }
+      return computerSolution(hist[0].d, name);
+    }
+    const errs = validate(draft);
+    if (errs.length) {
+      setBuildMsg({ kind: 'error', text: 'Finish the diagram before downloading a solution:', notes: errs });
+      return null;
+    }
+    return computerSolution(draft, name);
+  };
+
+  const onSolutionPdf = async () => {
+    if (pdfBusy) return;
+    const sol = makeSolution();
+    if (!sol) return;
+    setPdfBusy(true);
+    setToast('Preparing solution PDF…');
+    try {
+      await downloadSolutionPdf(sol, { bw, onProgress: (m) => setToast(m) });
+      setToast('Solution PDF downloaded');
+    } catch (e: any) {
+      setToast(`Could not create the PDF: ${e.message}`);
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
   const activeRule = anim?.ruleId ?? null;
   const curAlgo = anim ? algoStep(anim.ruleId) : hint ? algoStep(hint.rule.id) : null;
   const steps = hist.slice(1);
@@ -512,6 +548,9 @@ export default function App() {
           <button onClick={() => setModal('open')}>Open</button>
           <button onClick={() => downloadJson(draft, name)} title="Download the circuit as a .json file">
             Export file
+          </button>
+          <button onClick={onSolutionPdf} disabled={pdfBusy} title="Download a worked solution as a PDF (your own steps if you finished the reduction, otherwise the computer's)">
+            {pdfBusy ? 'Preparing…' : '📄 Solution PDF'}
           </button>
           <button onClick={onShare} title="Copy a link containing this circuit">
             Share link
@@ -773,6 +812,9 @@ export default function App() {
                     ) : (
                       <p className="bad">✗ This does not match the independently computed transfer function.</p>
                     ))}
+                  <button className="primary" disabled={pdfBusy} onClick={onSolutionPdf}>
+                    📄 Download worked solution (PDF)
+                  </button>
                 </>
               ) : (
                 <>

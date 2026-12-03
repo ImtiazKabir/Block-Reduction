@@ -20,6 +20,7 @@ Students build a block diagram from input **R** to output **C** (or pick one of 
   10. Shifting an adder after a block
 - **Hint / Auto step / Auto play** follow the algorithm taught in class: series → parallel → feedback, then shift take-off points or adders when stuck. A breadth-first search picks the shortest sequence of shifts that unlocks the next reduction.
 - **Animations** run in three phases: the components in action glow orange, the diagram morphs, and new components glow green.
+- **Solution PDF**: download a worked solution containing the question, every transformation (before/after diagrams with highlights, explanation and symbolic working), and the final transfer function and impulse response. It uses the student's own steps if they finished the reduction, otherwise the computer's. B&W mode carries over to the PDF.
 - **Answer check**: an independent symbolic solver computes C/R and confirms the final block.
 - **Save / Open** in the browser, **Export / Import** `.json` files, and **Share link**, which encodes the circuit in the URL.
 
