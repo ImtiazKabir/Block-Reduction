@@ -215,6 +215,13 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           </li>
           <li>Click any step in the list to go back to it. Undo/redo works too.</li>
         </ul>
+        <h4>Display</h4>
+        <ul>
+          <li>
+            <b>◐ B&amp;W</b> switches the diagram to black &amp; white. Highlights then use line styles instead of colour: thick outline = selected, extra-thick grey = in
+            action, dashed = newly created, dotted = hint.
+          </li>
+        </ul>
         <h4>Keyboard</h4>
         <ul>
           <li>

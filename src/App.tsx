@@ -77,6 +77,20 @@ export default function App() {
   const [showAnswer, setShowAnswer] = useState(false);
   const [modal, setModal] = useState<null | 'open' | 'save' | 'help'>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [bw, setBw] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('bdr.bw') === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('bdr.bw', bw ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  }, [bw]);
 
   const current = hist[pos]?.d ?? draft;
 
@@ -323,8 +337,8 @@ export default function App() {
       hint.sel.nodes.forEach((id) => (nodes[id] = 'hint'));
       hint.sel.edges.forEach((id) => (edges[id] = 'hint'));
     }
-    rsel.nodes.forEach((id) => (nodes[id] = 'sel'));
-    rsel.edges.forEach((id) => (edges[id] = 'sel'));
+    rsel.nodes.forEach((id) => (nodes[id] = nodes[id] === 'hint' ? 'hint' : 'sel'));
+    rsel.edges.forEach((id) => (edges[id] = edges[id] === 'hint' ? 'hint' : 'sel'));
     return staticFrame(current, { nodes, edges });
   }, [mode, draft, bsel, wire, anim, now, hint, rsel, current]);
 
@@ -452,7 +466,7 @@ export default function App() {
   const fg = reduced ? finalGain(current) : null;
 
   return (
-    <div className={`app ${mode}`}>
+    <div className={`app ${mode} ${bw ? 'bw' : ''}`}>
       <header className="top">
         <div className="brand">
           <svg viewBox="0 0 40 24" className="logo" aria-hidden>
@@ -501,6 +515,14 @@ export default function App() {
           </button>
           <button onClick={onShare} title="Copy a link containing this circuit">
             Share link
+          </button>
+          <button
+            className={bw ? 'on' : ''}
+            aria-pressed={bw}
+            onClick={() => setBw(!bw)}
+            title="Show the diagram in black & white (greyscale) — good for projectors and printing"
+          >
+            {bw ? '◐ B&W on' : '◐ B&W'}
           </button>
           <button className="icon" onClick={() => setModal('help')} aria-label="Help">
             ?
@@ -660,6 +682,12 @@ export default function App() {
               )}
             </div>
             <Canvas frame={frame} mode="reduce" {...reduceHandlers} />
+            <div className="legend" aria-hidden>
+              <span><i className="l-sel" /> selected</span>
+              <span><i className="l-hl" /> in action</span>
+              <span><i className="l-new" /> newly created</span>
+              <span><i className="l-hint" /> hint</span>
+            </div>
             <div className="stage-foot">
               <span className="muted small">
                 {ruleId ? `Rule ${ruleId}: ${RULES.find((r) => r.id === ruleId)!.select}` : 'Pick a rule on the left.'}{' '}
