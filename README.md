@@ -40,6 +40,7 @@ npm run build   # static site in dist/
 2. In the repository, go to **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
 3. The workflow in `.github/workflows/deploy.yml` tests, builds and publishes the site on every push to `main`.
 
+
 The build uses relative asset paths (`base: './'`), so it works at `https://<user>.github.io/<repo>/` with no configuration.
 
 ## How it works
