@@ -15,7 +15,7 @@ import { RulesPanel, AlgorithmBox, algoStep, SaveDialog, OpenDialog, HelpDialog 
 import { addPart, connect, splitEdge, deleteItems, moveNode } from './ui/editorOps';
 import { saveAs, autosave, loadAutosave, readShareHash, shareUrl, downloadJson, readJsonFile } from './ui/storage';
 import { Pt } from './model/geometry';
-import { computerSolution, finish, downloadSolutionPdf, Solution } from './ui/solutionPdf';
+import { computerSolution, finish, downloadSolutionPdf, Solution } from './pdf/solution';
 
 type Mode = 'build' | 'reduce';
 interface Hist {
@@ -487,7 +487,7 @@ export default function App() {
     setPdfBusy(true);
     setToast('Preparing solution PDF…');
     try {
-      await downloadSolutionPdf(sol, { bw, onProgress: (m) => setToast(m) });
+      await downloadSolutionPdf(sol, { bw });
       setToast('Solution PDF downloaded');
     } catch (e: any) {
       setToast(`Could not create the PDF: ${e.message}`);
