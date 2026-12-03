@@ -1,0 +1,263 @@
+/** Node sizes, port positions and orthogonal wire routing (pure, no DOM). */
+import { Tok, layoutOf } from './algebra';
+import { Diagram, DNode, DEdge, gainOf, inEdges, outEdges, findNode } from './graph';
+
+export const FONT = 17;
+export const SUMMER_R = 15;
+
+export function tokWidth(ts: Tok[]): number {
+  let w = 0;
+  for (const t of ts) {
+    switch (t.k) {
+      case 'sym':
+        w += t.base.length * FONT * 0.62 + t.sub.length * FONT * 0.42 + t.sup.length * FONT * 0.42;
+        break;
+      case 'num':
+        w += t.v.length * FONT * 0.56;
+        break;
+      case 'op':
+        w += FONT * 0.95;
+        break;
+      default:
+        w += FONT * 0.36;
+    }
+  }
+  return w;
+}
+
+export function mathSize(n: DNode): { w: number; h: number; frac: boolean } {
+  const L = layoutOf(gainOf(n));
+  const nw = tokWidth(L.num) + (L.sign ? FONT * 0.7 : 0);
+  if (!L.den) return { w: nw, h: FONT * 1.2, frac: false };
+  const dw = tokWidth(L.den);
+  return { w: Math.max(nw, dw) + (L.sign ? FONT * 0.8 : 0), h: FONT * 2.6, frac: true };
+}
+
+export function nodeSize(n: DNode): { w: number; h: number } {
+  switch (n.kind) {
+    case 'block': {
+      const m = mathSize(n);
+      return { w: Math.max(58, m.w + 26), h: m.frac ? Math.max(62, m.h + 16) : 44 };
+    }
+    case 'summer':
+      return { w: SUMMER_R * 2, h: SUMMER_R * 2 };
+    case 'takeoff':
+      return { w: 8, h: 8 };
+    case 'input':
+    case 'output':
+      return { w: 30, h: 30 };
+  }
+}
+
+/** A block is drawn right-to-left when signal flows leftwards through it. */
+export function isFlipped(d: Diagram, n: DNode): boolean {
+  if (n.kind !== 'block') return false;
+  if (n.flip !== undefined) return n.flip;
+  const i = inEdges(d, n.id)[0];
+  const o = outEdges(d, n.id)[0];
+  const src = i && findNode(d, i.from);
+  const dst = o && findNode(d, o.to);
+  if (src && dst) {
+    if (src.x > n.x + 4 && dst.x < n.x - 4) return true;
+    if (Math.abs(src.x - n.x) <= 4) return dst.x < n.x - 4;
+    if (Math.abs(dst.x - n.x) <= 4) return src.x > n.x + 4;
+    return false;
+  }
+  if (src) return src.x > n.x + 4;
+  if (dst) return dst.x < n.x - 4;
+  return false;
+}
+
+export interface Pt {
+  x: number;
+  y: number;
+}
+export interface Port extends Pt {
+  dx: number; // travel direction at the port (unit, axis aligned)
+  dy: number;
+}
+
+function sideToward(n: DNode, other: Pt, preferBelowForRight: boolean): { dx: number; dy: number } {
+  const dx = other.x - n.x;
+  const dy = other.y - n.y;
+  if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx) * 0.25) return { dx: 0, dy: Math.sign(dy) };
+  if (dx >= 0) return preferBelowForRight ? { dx: 0, dy: 1 } : { dx: 1, dy: 0 };
+  return { dx: -1, dy: 0 };
+}
+
+/** Is there another node on the same row strictly between a and b? */
+function rowBlocked(d: Diagram, a: DNode, b: DNode): boolean {
+  if (Math.abs(a.y - b.y) > 6) return false;
+  const lo = Math.min(a.x, b.x) + 6, hi = Math.max(a.x, b.x) - 6;
+  return d.nodes.some((n) => n !== a && n !== b && Math.abs(n.y - a.y) < 6 && n.x > lo && n.x < hi);
+}
+
+/** Port where edge `e` leaves its source node. */
+export function outPort(d: Diagram, e: DEdge): Port {
+  const n = findNode(d, e.from)!;
+  const t = findNode(d, e.to)!;
+  const { w } = nodeSize(n);
+  switch (n.kind) {
+    case 'block': {
+      const f = isFlipped(d, n);
+      return { x: n.x + (f ? -w / 2 : w / 2), y: n.y, dx: f ? -1 : 1, dy: 0 };
+    }
+    case 'input':
+      return { x: n.x + 12, y: n.y, dx: 1, dy: 0 };
+    case 'summer': {
+      const s = sideToward(n, t, false);
+      return { x: n.x + s.dx * SUMMER_R, y: n.y + s.dy * SUMMER_R, ...s };
+    }
+    case 'takeoff': {
+      const dx = t.x - n.x;
+      const dy = t.y - n.y;
+      if (Math.abs(dy) > 12) return { x: n.x, y: n.y, dx: 0, dy: Math.sign(dy) };
+      if (dx < 0) return { x: n.x, y: n.y, dx: 0, dy: 1 }; // go round underneath
+      if (rowBlocked(d, n, t)) return { x: n.x, y: n.y, dx: 0, dy: -1 }; // hop over
+      return { x: n.x, y: n.y, dx: 1, dy: 0 };
+    }
+    default:
+      return { x: n.x, y: n.y, dx: 1, dy: 0 };
+  }
+}
+
+function summerSide(d: Diagram, n: DNode, e: DEdge): { dx: number; dy: number } {
+  const s = findNode(d, e.from)!;
+  const o = outEdges(d, n.id)[0];
+  const ot = o && findNode(d, o.to);
+  const outRight = !ot || ot.x >= n.x;
+  let side = sideToward(n, s, false);
+  if (side.dy === 0 && side.dx < 0 && rowBlocked(d, s, n)) side = { dx: 0, dy: -1 };
+  // the side used by the adder's own output must not be reused
+  if (side.dy === 0 && side.dx === (outRight ? 1 : -1)) side = { dx: 0, dy: s.y < n.y - 4 ? -1 : 1 };
+  return side;
+}
+
+/** Port where edge `e` enters its target node; dx/dy is the travel direction. */
+export function inPort(d: Diagram, e: DEdge): Port {
+  const n = findNode(d, e.to)!;
+  const s = findNode(d, e.from)!;
+  const { w } = nodeSize(n);
+  switch (n.kind) {
+    case 'block': {
+      const f = isFlipped(d, n);
+      return { x: n.x + (f ? w / 2 : -w / 2), y: n.y, dx: f ? -1 : 1, dy: 0 };
+    }
+    case 'output':
+      return { x: n.x - 12, y: n.y, dx: 1, dy: 0 };
+    case 'summer': {
+      const side = summerSide(d, n, e);
+      // spread inputs that share a side so their wires stay distinguishable
+      const same = inEdges(d, n.id).filter((x) => {
+        const sd = summerSide(d, n, x);
+        return sd.dx === side.dx && sd.dy === side.dy;
+      });
+      let off = 0;
+      if (same.length > 1) {
+        const key = (x: DEdge) => {
+          const src = findNode(d, x.from)!;
+          return side.dy !== 0 ? -side.dy * src.y : -side.dx * src.x;
+        };
+        same.sort((a, b) => key(b) - key(a));
+        const k = same.findIndex((x) => x.id === e.id);
+        off = (k - (same.length - 1) / 2) * 8;
+      }
+      const along = Math.sqrt(Math.max(0, SUMMER_R * SUMMER_R - off * off));
+      const px = side.dy !== 0 ? n.x + off : n.x + side.dx * along;
+      const py = side.dy !== 0 ? n.y + side.dy * along : n.y + off;
+      return { x: px, y: py, dx: -side.dx, dy: -side.dy };
+    }
+    case 'takeoff': {
+      const dx = n.x - s.x;
+      const dy = n.y - s.y;
+      if (Math.abs(dy) > 12 && Math.abs(dx) < 12) return { x: n.x, y: n.y, dx: 0, dy: Math.sign(dy) };
+      return { x: n.x, y: n.y, dx: dx >= 0 ? 1 : -1, dy: 0 };
+    }
+    default:
+      return { x: n.x, y: n.y, dx: 1, dy: 0 };
+  }
+}
+
+const STUB = 22;
+
+function clean(pts: Pt[]): Pt[] {
+  const out: Pt[] = [];
+  for (const p of pts) {
+    const q = out[out.length - 1];
+    if (q && Math.abs(q.x - p.x) < 0.5 && Math.abs(q.y - p.y) < 0.5) continue;
+    out.push(p);
+  }
+  // drop collinear middle points
+  for (let i = out.length - 2; i >= 1; i--) {
+    const a = out[i - 1], b = out[i], c = out[i + 1];
+    if ((Math.abs(a.x - b.x) < 0.5 && Math.abs(b.x - c.x) < 0.5) || (Math.abs(a.y - b.y) < 0.5 && Math.abs(b.y - c.y) < 0.5))
+      out.splice(i, 1);
+  }
+  return out;
+}
+
+export function route(P: Port, Q: Port): Pt[] {
+  const sgn = (v: number) => (v > 0.5 ? 1 : v < -0.5 ? -1 : 0);
+  const hP = P.dy === 0, hQ = Q.dy === 0;
+  // straight
+  if (hP && hQ && P.dx === Q.dx && Math.abs(P.y - Q.y) < 0.5 && sgn(Q.x - P.x) === P.dx) return [P, Q];
+  if (!hP && !hQ && P.dy === Q.dy && Math.abs(P.x - Q.x) < 0.5 && sgn(Q.y - P.y) === P.dy) return [P, Q];
+  // L shapes
+  if (hP && !hQ && sgn(Q.x - P.x) === P.dx && sgn(Q.y - P.y) === Q.dy) return clean([P, { x: Q.x, y: P.y }, Q]);
+  if (!hP && hQ && sgn(Q.y - P.y) === P.dy && sgn(Q.x - P.x) === Q.dx) return clean([P, { x: P.x, y: Q.y }, Q]);
+  // Z shapes
+  if (hP && hQ && P.dx === Q.dx && (Q.x - P.x) * P.dx > 2 * 8) {
+    const mx = (P.x + Q.x) / 2;
+    return clean([P, { x: mx, y: P.y }, { x: mx, y: Q.y }, Q]);
+  }
+  if (!hP && !hQ && P.dy === Q.dy && (Q.y - P.y) * P.dy > 2 * 8) {
+    const my = (P.y + Q.y) / 2;
+    return clean([P, { x: P.x, y: my }, { x: Q.x, y: my }, Q]);
+  }
+  // general: stubs then connect
+  const s1 = { x: P.x + P.dx * STUB, y: P.y + P.dy * STUB };
+  const s2 = { x: Q.x - Q.dx * STUB, y: Q.y - Q.dy * STUB };
+  if (!hP && !hQ && P.dy === -Q.dy) {
+    const my = P.dy > 0 ? Math.max(s1.y, s2.y) : Math.min(s1.y, s2.y);
+    return clean([P, s1, { x: s1.x, y: my }, { x: s2.x, y: my }, s2, Q]);
+  }
+  if (hP && hQ && P.dx === -Q.dx) {
+    const mx = P.dx > 0 ? Math.max(s1.x, s2.x) : Math.min(s1.x, s2.x);
+    return clean([P, s1, { x: mx, y: s1.y }, { x: mx, y: s2.y }, s2, Q]);
+  }
+  if (hP) return clean([P, s1, { x: s1.x, y: s2.y }, s2, Q]);
+  return clean([P, s1, { x: s2.x, y: s1.y }, s2, Q]);
+}
+
+export function edgePath(d: Diagram, e: DEdge): Pt[] {
+  return route(outPort(d, e), inPort(d, e));
+}
+
+export function pathD(pts: Pt[]): string {
+  return pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+}
+
+export function bbox(d: Diagram, pad = 40) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const n of d.nodes) {
+    const { w, h } = nodeSize(n);
+    x0 = Math.min(x0, n.x - w / 2);
+    x1 = Math.max(x1, n.x + w / 2);
+    y0 = Math.min(y0, n.y - h / 2);
+    y1 = Math.max(y1, n.y + h / 2);
+  }
+  for (const e of d.edges) {
+    try {
+      for (const p of edgePath(d, e)) {
+        x0 = Math.min(x0, p.x);
+        x1 = Math.max(x1, p.x);
+        y0 = Math.min(y0, p.y);
+        y1 = Math.max(y1, p.y);
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  if (!isFinite(x0)) return { x: 0, y: 0, w: 800, h: 400 };
+  return { x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2 * pad, h: y1 - y0 + 2 * pad };
+}
