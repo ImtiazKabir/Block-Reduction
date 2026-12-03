@@ -6,11 +6,15 @@ import { FONT, tokWidth } from '../model/geometry';
 /** Inline tokens as SVG tspans with sub/superscripts. */
 function spans(toks: Tok[]) {
   const out: JSX.Element[] = [];
-  let off = 0; // current baseline offset in em
-  const go = (target: number) => {
+  // Track the baseline offset in absolute user units: an "em" dy on a smaller
+  // subscript tspan would be relative to *its* font size, so going back to the
+  // baseline with the full-size em would leave every symbol a little higher.
+  let off = 0;
+  const go = (targetEm: number) => {
+    const target = targetEm * FONT;
     const dy = target - off;
     off = target;
-    return dy ? `${dy.toFixed(2)}em` : undefined;
+    return dy ? Number(dy.toFixed(2)) : undefined;
   };
   toks.forEach((t, i) => {
     switch (t.k) {
