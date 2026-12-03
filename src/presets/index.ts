@@ -36,6 +36,24 @@ export class B {
     }
     return this;
   }
+  /** an extra labelled input (rule demos only) */
+  input(label: string): string {
+    const id = this.add('input', undefined, label);
+    this.nodes.find((n) => n.id === id)!.label = label;
+    return id;
+  }
+  /** an extra labelled output (rule demos only) */
+  output(label: string): string {
+    const id = this.add('output', undefined, label);
+    this.nodes.find((n) => n.id === id)!.label = label;
+    return id;
+  }
+  /** rename the default R / C terminals */
+  labels(r?: string, c?: string) {
+    if (r) this.nodes.find((n) => n.id === this.R)!.label = r;
+    if (c) this.nodes.find((n) => n.id === this.C)!.label = c;
+    return this;
+  }
   /** id of the wire from → to */
   edge(from: string, to: string): string {
     return this.edges.find((e) => e.from === from && e.to === to)!.id;

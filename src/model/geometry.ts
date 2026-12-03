@@ -128,6 +128,16 @@ function summerSide(d: Diagram, n: DNode, e: DEdge): { dx: number; dy: number } 
   const outRight = !ot || ot.x >= n.x;
   let side = sideToward(n, s, false);
   if (side.dy === 0 && side.dx < 0 && rowBlocked(d, s, n)) side = { dx: 0, dy: -1 };
+  // A take-off point well to the left (and above/below) comes in through the
+  // left side — down/up then right — when no other input already uses it.
+  if (side.dy !== 0 && s.kind === 'takeoff' && s.x < n.x - 40) {
+    const leftUsed = inEdges(d, n.id).some((x) => {
+      if (x.id === e.id) return false;
+      const o = findNode(d, x.from)!;
+      return o.x < n.x - 4 && Math.abs(o.y - n.y) <= 12;
+    });
+    if (!leftUsed) side = { dx: -1, dy: 0 };
+  }
   // the side used by the adder's own output must not be reused
   if (side.dy === 0 && side.dx === (outRight ? 1 : -1)) side = { dx: 0, dy: s.y < n.y - 4 ? -1 : 1 };
   return side;

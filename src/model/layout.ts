@@ -15,8 +15,12 @@ export interface Analysis {
 }
 
 export function analyze(d: Diagram, hint?: Diagram): Analysis {
-  const R = d.nodes.find((n) => n.kind === 'input');
-  const C = d.nodes.find((n) => n.kind === 'output');
+  // Student diagrams have one R and one C; rule demos may have extra labelled
+  // inputs/outputs (R2, C2 …). The first of each is the main one.
+  const Rs = d.nodes.filter((n) => n.kind === 'input');
+  const Cs = d.nodes.filter((n) => n.kind === 'output');
+  const R = Rs[0];
+  const C = Cs[0];
   const backEdges = new Set<string>();
   const forward = new Set<string>();
   const main = new Set<string>();
@@ -34,12 +38,12 @@ export function analyze(d: Diagram, hint?: Diagram): Analysis {
     }
     state.set(id, 2);
   };
-  dfs(R.id);
+  for (const r of Rs) dfs(r.id);
   for (const n of d.nodes) if (!state.get(n.id)) dfs(n.id);
 
   const dag = d.edges.filter((e) => !backEdges.has(e.id));
   // forward set: reverse reachability from C over DAG edges
-  const stack = [C.id];
+  const stack = Cs.map((c) => c.id);
   while (stack.length) {
     const x = stack.pop()!;
     if (forward.has(x)) continue;
@@ -113,7 +117,7 @@ export function analyze(d: Diagram, hint?: Diagram): Analysis {
   const best = new Map<string, string>();
   for (const id of order) {
     const w = (byKind(d, id) === 'summer' ? 100 : 1) + (wasMain.has(id) ? 150 : 0);
-    let s = id === R.id ? 0 : -Infinity;
+    let s = byKind(d, id) === 'input' ? (id === R.id ? 1 : 0) : -Infinity;
     for (const e of fEdges)
       if (e.to === id && score.has(e.from)) {
         const v = score.get(e.from)! + w;
@@ -128,8 +132,14 @@ export function analyze(d: Diagram, hint?: Diagram): Analysis {
   let cur: string | undefined = C.id;
   for (let guard = 0; guard < 500 && cur; guard++) {
     main.add(cur);
-    if (cur === R.id) break;
+    if (byKind(d, cur) === 'input') break;
     cur = best.get(cur);
+  }
+  // extra inputs sit just before the element they feed, not at the far left
+  for (const r of Rs) {
+    if (main.has(r.id) || !forward.has(r.id)) continue;
+    const succ = outEdges(d, r.id).map((e) => col.get(e.to)).filter((c): c is number => c !== undefined);
+    if (succ.length) col.set(r.id, Math.max(0, Math.min(...succ) - 1));
   }
   return { backEdges, forward, main, col };
 }

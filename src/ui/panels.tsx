@@ -262,10 +262,11 @@ const PHASES: [string, number][] = [
 export function DemoDialog({ ruleId, onClose }: { ruleId: number; onClose: () => void }) {
   const rule = RULES.find((r) => r.id === ruleId)!;
   const data = useMemo(() => {
-    const { diagram, sel } = demoFor(ruleId);
-    const out = applyRule(rule, diagram, sel);
+    const demo = demoFor(ruleId);
+    const out = applyRule(rule, demo.diagram, demo.sel);
     if (!out.ok) return null;
-    return { before: diagram, after: layout(out.result.diagram, diagram), result: out.result };
+    const after = demo.arrange ? demo.arrange(out.result.diagram) : layout(out.result.diagram, demo.diagram);
+    return { before: demo.diagram, after, result: out.result };
   }, [ruleId, rule]);
 
   const startRef = useRef(performance.now());

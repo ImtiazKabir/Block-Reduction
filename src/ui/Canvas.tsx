@@ -177,9 +177,7 @@ function NodeView({ dn, onNodeDown, onNodeDouble, toSvg }: { dn: DrawNode; toSvg
       body = (
         <>
           <circle className="halo" cx={n.x} cy={n.y} r={15} />
-          <text className="terminal" x={n.x - 6} y={n.y} dy="0.35em" textAnchor="middle">
-            R
-          </text>
+          <TerminalLabel text={n.label ?? 'R'} x={n.x - 6} y={n.y} />
         </>
       );
       break;
@@ -187,9 +185,7 @@ function NodeView({ dn, onNodeDown, onNodeDouble, toSvg }: { dn: DrawNode; toSvg
       body = (
         <>
           <circle className="halo" cx={n.x} cy={n.y} r={15} />
-          <text className="terminal" x={n.x + 6} y={n.y} dy="0.35em" textAnchor="middle">
-            C
-          </text>
+          <TerminalLabel text={n.label ?? 'C'} x={n.x + 6} y={n.y} />
         </>
       );
       break;
@@ -208,5 +204,20 @@ function NodeView({ dn, onNodeDown, onNodeDouble, toSvg }: { dn: DrawNode; toSvg
     >
       {body}
     </g>
+  );
+}
+
+/** "R", "C", or a subscripted name such as R2 / C1. */
+function TerminalLabel({ text, x, y }: { text: string; x: number; y: number }) {
+  const m = /^([A-Za-z]+)(\d*)$/.exec(text);
+  return (
+    <text className="terminal" x={x} y={y} dy="0.35em" textAnchor="middle">
+      {m ? m[1] : text}
+      {m && m[2] && (
+        <tspan dy="0.3em" fontSize="0.65em">
+          {m[2]}
+        </tspan>
+      )}
+    </text>
   );
 }

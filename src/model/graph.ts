@@ -9,6 +9,7 @@ export interface DNode {
   y: number;
   gain?: Rational; // blocks only
   flip?: boolean; // set by auto-layout: block drawn right-to-left (feedback path)
+  label?: string; // inputs/outputs only: name shown instead of R / C (rule demos use R1, R2, C1, C2)
 }
 
 export interface DEdge {
