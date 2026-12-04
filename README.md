@@ -5,7 +5,7 @@ Students build a block diagram from input **R** to output **C** (or pick one of 
 
 ## Features
 
-- **Build** any diagram: blocks (G, H1, K, 1/G …), adders with +/− inputs, take-off points. Drag from an element, or from the middle of a wire, to connect things.
+- **Build** any diagram: blocks (G, H1, K, 1/G …), adders with +/− inputs, take-off points. Left-drag moves parts and wires, right-drag draws a wire (from a part or from the middle of a wire), double-click renames a block, and dropping a new part onto a wire inserts it. Pan and zoom freely (wheel, drag empty space, Fit).
 - **13 presets**, from a simple feedback loop to overlapping loops that need take-off point or adder shifting.
 - **10 transformation rules**. Pick a rule, click the components, press *Apply*. If the rule doesn't fit, you get a specific explanation of why.
   1. Closed-loop (feedback) system: G/(1 ± GH)
@@ -20,6 +20,7 @@ Students build a block diagram from input **R** to output **C** (or pick one of 
   10. Shifting an adder after a block
 - **Rule demos**: every rule has a **▶ Demo** button that opens a looping animation of just that rule on a minimal textbook diagram (before → rule in action → transforming → result), with its statement and worked step.
 - **Hint / Auto step / Auto play** follow the algorithm taught in class: series → parallel → feedback, then shift take-off points or adders when stuck. A breadth-first search picks the shortest sequence of shifts that unlocks the next reduction.
+- **Auto-tidy** (header checkbox, off by default): after each step is shown as the rule leaves it, the diagram is tidied into a textbook layout one part at a time. With it off, students arrange the diagram themselves; **Tidy now** is always available.
 - **Animations** run in three phases: the components in action glow orange, the diagram morphs, and new components glow green.
 - **Solution PDF**: download a worked solution containing the question, every transformation (before/after diagrams with highlights, explanation and symbolic working), and the final transfer function and impulse response. It uses the student's own steps if they finished the reduction, otherwise the computer's. All text, formulas and diagram labels are real, selectable PDF text and the diagrams are vector graphics. B&W mode carries over to the PDF.
 - **Answer check**: an independent symbolic solver computes C/R and confirms the final block.

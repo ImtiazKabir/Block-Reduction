@@ -3,16 +3,16 @@ import { Diagram, Selection, emptySelection, node, findNode, isReduced, finalGai
 import { parseExpr, toExpr, toLatex, equals, Rational } from './model/algebra';
 import { validate } from './model/validate';
 import { transferFunction } from './model/solve';
-import { layout } from './model/layout';
+import { tidy } from './model/layout';
 import { RULES, applyRule, ruleById } from './rules';
 import { StepResult } from './rules/types';
 import { nextMove, Move } from './solver/auto';
 import { PRESETS } from './presets';
-import { Canvas } from './ui/Canvas';
-import { Anim, Cls, Frame, animTotal, frameAt, staticFrame } from './ui/animate';
+import { Canvas, WireSource } from './ui/Canvas';
+import { Anim, Cls, Frame, animTotal, animPhase, frameAt, staticFrame, makeTidyPlan } from './ui/animate';
 import { Tex } from './ui/Math';
 import { RulesPanel, AlgorithmBox, algoStep, SaveDialog, OpenDialog, HelpDialog, DemoDialog } from './ui/panels';
-import { addPart, connect, splitEdge, deleteItems, moveNode } from './ui/editorOps';
+import { addPart, connect, splitEdge, deleteItems, moveNodes, setBend, edgeUnder, spliceInto } from './ui/editorOps';
 import { saveAs, autosave, loadAutosave, readShareHash, shareUrl, downloadJson, readJsonFile } from './ui/storage';
 import { Pt } from './model/geometry';
 import { computerSolution, finish, downloadSolutionPdf, Solution } from './pdf/solution';
@@ -51,15 +51,12 @@ export default function App() {
   };
   const [name, setName] = useState(initial.name);
   const [past, setPast] = useState<Diagram[]>([]);
-  const [tool, setTool] = useState<'select' | 'wire'>('select');
+  const [wireMode, setWireMode] = useState(false); // touch screens: left-drag draws wires
   const [bsel, setBsel] = useState<Selection>(emptySelection());
-  const [wire, setWireState] = useState<{ from: string; p0: Pt; p: Pt } | null>(null);
-  const wireRef = useRef<{ from: string; p0: Pt; p: Pt } | null>(null);
-  const setWire = (w: { from: string; p0: Pt; p: Pt } | null) => {
-    wireRef.current = w;
-    setWireState(w);
-  };
-  const dragRef = useRef<{ id: string; off: Pt; moved: boolean; base: Diagram } | null>(null);
+  const dragRef = useRef<{ base: Diagram; node?: string } | null>(null);
+  const [dropEdge, setDropEdge] = useState<string | null>(null);
+  const [fitKey, setFitKey] = useState(0);
+  const viewCenter = useRef<Pt | null>(null);
   const [buildMsg, setBuildMsg] = useState<Msg | null>(initial.fromShare ? { kind: 'info', text: `Loaded shared circuit “${initial.name}”.` } : null);
   const [gainText, setGainText] = useState('');
   const gainRef = useRef<HTMLInputElement>(null);
@@ -74,7 +71,20 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [hint, setHint] = useState<Move | null>(null);
-  const [relayout, setRelayout] = useState(true);
+  const [autoTidy, setAutoTidy] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('bdr.tidy') === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('bdr.tidy', autoTidy ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  }, [autoTidy]);
   const [showAnswer, setShowAnswer] = useState(false);
   const [modal, setModal] = useState<null | 'open' | 'save' | 'help'>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -149,11 +159,10 @@ export default function App() {
 
   const addAt = (kind: 'block' | 'summer' | 'takeoff') => {
     const xs = draft.nodes.map((n) => n.x), ys = draft.nodes.map((n) => n.y);
-    const at = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: Math.max(...ys) + 80 };
+    const at = viewCenter.current ?? { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: Math.max(...ys) + 80 };
     const { d, id } = addPart(draft, kind, at);
     commit(d);
     setBsel({ nodes: [id], edges: [] });
-    setTool('select');
   };
 
   const deleteSel = () => {
@@ -168,6 +177,8 @@ export default function App() {
     setName(n);
     setBsel(emptySelection());
     setBuildMsg(null);
+    setAnim(null);
+    setFitKey((k) => k + 1);
     if (thenReduce) startReduce(d);
     else setMode('build');
   };
@@ -189,6 +200,7 @@ export default function App() {
     setPlaying(false);
     setShowAnswer(false);
     setMsg({ kind: 'info', text: 'Choose a rule on the left, click the components it applies to, then press Apply. Or press Hint / Auto step.' });
+    setFitKey((k) => k + 1);
     setMode('reduce');
   };
 
@@ -215,14 +227,16 @@ export default function App() {
       return false;
     }
     const r = out.result;
-    const next = relayout ? layout(r.diagram, current) : r.diagram;
+    const k = 1 / speed;
+    // the rule's direct result is shown first; tidying (if on) is a separate, gradual phase
+    const plan = autoTidy ? makeTidyPlan(r.diagram, tidy(r.diagram, current), 420 * k, 450 * k) : undefined;
+    const next = plan ? plan.final : r.diagram;
     setHist((h) => [...h.slice(0, pos + 1), { d: next, step: { ruleId: rid, result: r, auto } }]);
     setPos(pos + 1);
     setRsel(emptySelection());
     setHint(null);
     setRuleId(rid);
-    const k = 1 / speed;
-    setAnim({ from: current, to: next, result: r, ruleId: rid, start: performance.now(), hl: 800 * k, morph: 1200 * k, settle: 700 * k });
+    setAnim({ from: current, to: r.diagram, result: r, ruleId: rid, start: performance.now(), hl: 800 * k, morph: 1200 * k, settle: 700 * k, tidy: plan });
     setMsg({ kind: 'success', text: r.explanation, notes: r.notes });
     return true;
   };
@@ -240,6 +254,21 @@ export default function App() {
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [anim]);
+
+  /** Tidy the diagram on screen, moving one part at a time. */
+  const tidyNow = () => {
+    if (anim) return;
+    const base = mode === 'build' ? draft : current;
+    const k = 1 / speed;
+    const plan = makeTidyPlan(base, tidy(base, base), 420 * k, 0);
+    if (!plan) {
+      setToast('Already tidy');
+      return;
+    }
+    if (mode === 'build') commit(plan.final);
+    else setHist((h) => h.map((x, i) => (i === pos ? { ...x, d: plan.final } : x)));
+    setAnim({ from: base, to: base, ruleId: 0, start: performance.now(), hl: 0, morph: 0, settle: 0, tidy: plan });
+  };
 
   const autoStep = (): boolean => {
     if (reduced) {
@@ -300,7 +329,6 @@ export default function App() {
       if (e.key === 'Escape') {
         setBsel(emptySelection());
         setRsel(emptySelection());
-        setWire(null);
       }
       if (mode === 'build') {
         if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -311,7 +339,6 @@ export default function App() {
           e.preventDefault();
           undoBuild();
         }
-        if (e.key === 'w') setTool((t) => (t === 'wire' ? 'select' : 'wire'));
       } else {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
           e.preventDefault();
@@ -325,15 +352,15 @@ export default function App() {
 
   /* ----------------------------- frames --------------------------- */
   const frame: Frame = useMemo(() => {
+    if (anim) return frameAt(anim, now);
     if (mode === 'build') {
       const nodes: Record<string, Cls> = {};
       const edges: Record<string, Cls> = {};
       bsel.nodes.forEach((id) => (nodes[id] = 'sel'));
       bsel.edges.forEach((id) => (edges[id] = 'sel'));
-      if (wire) nodes[wire.from] = 'sel';
+      if (dropEdge) edges[dropEdge] = 'new';
       return staticFrame(draft, { nodes, edges });
     }
-    if (anim) return frameAt(anim, now);
     const nodes: Record<string, Cls> = {};
     const edges: Record<string, Cls> = {};
     if (hint) {
@@ -343,77 +370,59 @@ export default function App() {
     rsel.nodes.forEach((id) => (nodes[id] = nodes[id] === 'hint' ? 'hint' : 'sel'));
     rsel.edges.forEach((id) => (edges[id] = edges[id] === 'hint' ? 'hint' : 'sel'));
     return staticFrame(current, { nodes, edges });
-  }, [mode, draft, bsel, wire, anim, now, hint, rsel, current]);
+  }, [mode, draft, bsel, dropEdge, anim, now, hint, rsel, current]);
 
   /* ------------------------ canvas handlers ----------------------- */
-  const capture = (e: React.PointerEvent) => {
-    try {
-      ((e.currentTarget as SVGElement).ownerSVGElement ?? (e.currentTarget as Element)).setPointerCapture(e.pointerId);
-    } catch {
-      /* ignore */
-    }
-  };
-
   const buildHandlers = {
-    onNodeDown: (id: string, e: React.PointerEvent, p: Pt) => {
-      const n = node(draft, id);
-      if (tool === 'wire') {
-        capture(e);
-        if (n.kind === 'output') {
-          setBuildMsg({ kind: 'error', text: 'C is the output; start the wire from the element that feeds it.' });
-          return;
-        }
-        setWire({ from: id, p0: { x: n.x, y: n.y }, p });
-        return;
-      }
-      if (e.shiftKey) setBsel((s) => ({ ...s, nodes: toggle(s.nodes, id) }));
-      else if (!bsel.nodes.includes(id)) setBsel({ nodes: [id], edges: [] });
-      dragRef.current = { id, off: { x: p.x - n.x, y: p.y - n.y }, moved: false, base: draft };
+    onNodeClick: (id: string, shift: boolean) => {
+      if (shift) setBsel((s) => ({ ...s, nodes: toggle(s.nodes, id) }));
+      else setBsel({ nodes: [id], edges: [] });
     },
-    onEdgeDown: (id: string, e: React.PointerEvent, p: Pt) => {
-      e.stopPropagation();
-      if (tool === 'wire') {
-        capture(e);
-        const { d, id: t } = splitEdge(draft, id, p);
-        commit(d);
-        const tn = node(d, t);
-        setWire({ from: t, p0: { x: tn.x, y: tn.y }, p });
-        return;
-      }
-      if (e.shiftKey) setBsel((s) => ({ ...s, edges: toggle(s.edges, id) }));
+    onEdgeClick: (id: string, shift: boolean) => {
+      if (shift) setBsel((s) => ({ ...s, edges: toggle(s.edges, id) }));
       else setBsel({ nodes: [], edges: [id] });
     },
-    onBgDown: () => {
-      setBsel(emptySelection());
+    onBgClick: () => setBsel(emptySelection()),
+    onDragStart: () => {
+      dragRef.current = { base: draftRef.current };
     },
-    onMove: (_e: React.PointerEvent, p: Pt) => {
-      const dr = dragRef.current;
-      if (dr) {
-        const target = { x: p.x - dr.off.x, y: p.y - dr.off.y };
-        const n = findNode(draft, dr.id);
-        if (!n) return;
-        if (!dr.moved && Math.hypot(target.x - n.x, target.y - n.y) < 4) return;
-        dr.moved = true;
-        setDraft(moveNode(draft, dr.id, target));
-      } else if (wireRef.current) setWire({ ...wireRef.current, p });
+    onNodeDrag: (id: string, p: Pt) => {
+      const ids = bsel.nodes.includes(id) ? bsel.nodes : [id];
+      if (!bsel.nodes.includes(id)) setBsel({ nodes: [id], edges: [] });
+      const d = moveNodes(draftRef.current, ids, id, p);
+      setDraft(d);
+      if (dragRef.current) dragRef.current.node = ids.length === 1 ? id : undefined;
+      setDropEdge(ids.length === 1 ? edgeUnder(d, id) : null);
     },
-    onUp: (_e: React.PointerEvent, _p: Pt, nodeId: string | null) => {
+    onEdgeBend: (id: string, bend: NonNullable<Diagram['edges'][number]['bend']>) => {
+      setDraft(setBend(draftRef.current, id, bend));
+      setBsel({ nodes: [], edges: [id] });
+    },
+    onDragEnd: () => {
       const dr = dragRef.current;
-      if (dr) {
-        if (dr.moved) setPast((ps) => [...ps.slice(-80), dr.base]);
-        dragRef.current = null;
+      dragRef.current = null;
+      if (!dr) return;
+      setPast((ps) => [...ps.slice(-80), dr.base]);
+      if (dr.node && dropEdge) {
+        setDraft(spliceInto(draftRef.current, dr.node, dropEdge));
+        setBuildMsg({ kind: 'info', text: 'Inserted into the wire: the incoming side is its input, the outgoing side its output.' });
       }
-      const w = wireRef.current;
-      if (w) {
-        if (nodeId && nodeId !== w.from) {
-          const r = connect(draftRef.current, w.from, nodeId);
-          if ('error' in r) setBuildMsg({ kind: 'error', text: r.error });
-          else {
-            commit(r.d);
-            setBuildMsg(null);
-          }
-        }
-        setWire(null);
+      setDropEdge(null);
+    },
+    onWire: (src: WireSource, target: string) => {
+      let base = draftRef.current;
+      let from: string;
+      if ('node' in src) from = src.node;
+      else {
+        const sp = splitEdge(base, src.edge, src.at);
+        base = sp.d;
+        from = sp.id;
+      }
+      const r = connect(base, from, target);
+      if ('error' in r) setBuildMsg({ kind: 'error', text: r.error });
+      else {
+        commit(r.d);
+        setBuildMsg(null);
       }
     },
     onSignClick: (edgeId: string) => {
@@ -422,32 +431,40 @@ export default function App() {
       e.sign = e.sign === -1 ? 1 : -1;
       commit(d);
     },
-    onNodeDouble: (id: string) => {
-      if (node(draft, id).kind === 'block') {
+    onRename: (id: string, text: string): string | null => {
+      try {
+        const g = parseExpr(text);
+        const d = cloneDiagram(draftRef.current);
+        node(d, id).gain = g;
+        commit(d);
         setBsel({ nodes: [id], edges: [] });
-        setTimeout(() => gainRef.current?.select(), 30);
+        return null;
+      } catch (e: any) {
+        return e.message;
       }
     },
   };
 
+  const updateCurrent = (f: (d: Diagram) => Diagram) => setHist((h) => h.map((x, i) => (i === pos ? { ...x, d: f(x.d) } : x)));
+
   const reduceHandlers = {
-    onNodeDown: (id: string) => {
-      if (anim) return;
+    onNodeClick: (id: string) => {
       setHint(null);
       const n = node(current, id);
       if (n.kind === 'input' || n.kind === 'output') return;
       setRsel((s) => ({ ...s, nodes: toggle(s.nodes, id) }));
     },
-    onEdgeDown: (id: string, e: React.PointerEvent) => {
-      e.stopPropagation();
-      if (anim) return;
+    onEdgeClick: (id: string) => {
       setHint(null);
       setRsel((s) => ({ ...s, edges: toggle(s.edges, id) }));
     },
-    onBgDown: () => {
+    onBgClick: () => {
       setRsel(emptySelection());
       setHint(null);
     },
+    // students may rearrange the diagram themselves (positions only)
+    onNodeDrag: (id: string, p: Pt) => updateCurrent((d) => moveNodes(d, [id], id, p)),
+    onEdgeBend: (id: string, bend: NonNullable<Diagram['edges'][number]['bend']>) => updateCurrent((d) => setBend(d, id, bend)),
   };
 
   const validation = useMemo(() => (mode === 'build' ? validate(draft) : []), [draft, mode]);
@@ -497,8 +514,8 @@ export default function App() {
     }
   };
 
-  const activeRule = anim?.ruleId ?? null;
-  const curAlgo = anim ? algoStep(anim.ruleId) : hint ? algoStep(hint.rule.id) : null;
+  const activeRule = anim?.ruleId || null;
+  const curAlgo = anim?.ruleId ? algoStep(anim.ruleId) : hint ? algoStep(hint.rule.id) : null;
   const steps = hist.slice(1);
   const fg = reduced ? finalGain(current) : null;
 
@@ -556,6 +573,9 @@ export default function App() {
           <button onClick={onShare} title="Copy a link containing this circuit">
             Share link
           </button>
+          <label className="check tidy-check" title="After each reduction step, rearrange the diagram into a neat textbook layout (shown as a separate, gradual animation)">
+            <input type="checkbox" checked={autoTidy} onChange={(e) => setAutoTidy(e.target.checked)} /> Auto-tidy
+          </label>
           <button
             className={bw ? 'on' : ''}
             aria-pressed={bw}
@@ -586,20 +606,17 @@ export default function App() {
                   <span className="pi pi-dot" /> Take-off
                 </button>
               </div>
-              <h3>Tool</h3>
-              <div className="seg">
-                <button className={tool === 'select' ? 'on' : ''} onClick={() => setTool('select')}>
-                  Move / select
-                </button>
-                <button className={tool === 'wire' ? 'on' : ''} onClick={() => setTool('wire')}>
-                  Wire (W)
-                </button>
-              </div>
-              <p className="muted small">
-                {tool === 'wire'
-                  ? 'Drag from an element (or from the middle of a wire) to the element it should feed.'
-                  : 'Drag to move. Shift-click to select several. Double-click a block to rename it.'}
-              </p>
+              <h3>Mouse</h3>
+              <ul className="mouse-help">
+                <li><b>Left-drag</b> a part or a wire to move it</li>
+                <li><b>Right-drag</b> from a part (or a wire) to another part to connect</li>
+                <li><b>Double-click</b> a block to rename it</li>
+                <li><b>Drop</b> a new part onto a wire to insert it</li>
+                <li><b>Wheel</b> to zoom · drag empty space to pan</li>
+              </ul>
+              <label className="check" title="For touch screens: left-drag draws wires instead of moving">
+                <input type="checkbox" checked={wireMode} onChange={(e) => setWireMode(e.target.checked)} /> Wire mode (touch screens)
+              </label>
             </section>
             <section>
               <h3>Selection</h3>
@@ -645,12 +662,15 @@ export default function App() {
                 <button disabled={!past.length} onClick={undoBuild}>
                   Undo
                 </button>
-                <button onClick={() => commit(layout(draft))}>Tidy layout</button>
+                <button onClick={tidyNow} disabled={!!anim} title="Rearrange into a neat textbook layout, one part at a time">
+                  Tidy layout
+                </button>
                 <button
                   onClick={() => {
                     if (confirm('Clear the whole diagram?')) {
                       commit({ seq: draft.seq, nodes: draft.nodes.filter((n) => n.kind === 'input' || n.kind === 'output'), edges: [] });
                       setName('Untitled circuit');
+                      setFitKey((k) => k + 1);
                     }
                   }}
                 >
@@ -681,7 +701,16 @@ export default function App() {
                 <div className="msg success">The diagram is complete. Press “Start reduction”.</div>
               )}
             </div>
-            <Canvas frame={frame} mode="build" {...buildHandlers} wire={wire ? { from: wire.p0, to: wire.p } : null} minView={{ w: 560, h: 300 }} />
+            <Canvas
+              frame={frame}
+              mode="build"
+              fitKey={`b${fitKey}`}
+              interactive={!anim}
+              allowWire
+              wireMode={wireMode}
+              centerRef={viewCenter}
+              {...buildHandlers}
+            />
             <div className="stage-foot">
               <button className="primary big" onClick={() => startReduce()}>
                 Start reduction ▶
@@ -707,7 +736,11 @@ export default function App() {
           </aside>
           <section className="stage">
             <div className="stage-bar">
-              {msg && (
+              {anim && animPhase(anim, now).phase === 'tidy' ? (
+                <div className="msg info" aria-live="polite">
+                  Tidying the layout — moving one part at a time…
+                </div>
+              ) : msg && (
                 <div className={`msg ${msg.kind}`} aria-live="polite">
                   {msg.text}
                   {msg.notes && msg.notes.length > 0 && (
@@ -725,7 +758,7 @@ export default function App() {
                 </div>
               )}
             </div>
-            <Canvas frame={frame} mode="reduce" {...reduceHandlers} />
+            <Canvas frame={frame} mode="reduce" fitKey={`r${fitKey}`} interactive={!anim} {...reduceHandlers} />
             <div className="legend" aria-hidden>
               <span><i className="l-sel" /> selected</span>
               <span><i className="l-hl" /> in action</span>
@@ -766,9 +799,14 @@ export default function App() {
                 <input type="range" min={0.25} max={3} step={0.25} value={speed} onChange={(e) => setSpeed(parseFloat(e.target.value))} />
                 <span className="muted">{speed}×</span>
               </label>
-              <label className="check">
-                <input type="checkbox" checked={relayout} onChange={(e) => setRelayout(e.target.checked)} /> Re-arrange the layout after each step
-              </label>
+              <div className="row wrap tidy-row">
+                <button disabled={!!anim} onClick={tidyNow} title="Rearrange into a neat textbook layout, one part at a time">
+                  ✨ Tidy now
+                </button>
+                <span className="muted small">
+                  {autoTidy ? 'Auto-tidy is on: each step is tidied after it is shown.' : 'Auto-tidy is off: drag parts and wires to arrange the diagram yourself.'}
+                </span>
+              </div>
             </section>
             <section>
               <h3>Algorithm (from class)</h3>

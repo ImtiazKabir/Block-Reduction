@@ -17,6 +17,8 @@ export interface DEdge {
   from: string;
   to: string;
   sign?: 1 | -1; // only on edges entering a summer
+  /** user-placed channel: the wire's middle runs along x = v (vertical) or y = v (horizontal) */
+  bend?: { axis: 'x' | 'y'; v: number };
 }
 
 export interface Diagram {
@@ -190,6 +192,8 @@ export function deserialize(s: any): Diagram {
     if (!ids.has(e.from) || !ids.has(e.to)) throw new Error('Corrupt wire in file');
     const out: DEdge = { id: String(e.id), from: e.from, to: e.to };
     if (e.sign === -1 || e.sign === 1) out.sign = e.sign;
+    if (e.bend && (e.bend.axis === 'x' || e.bend.axis === 'y') && Number.isFinite(Number(e.bend.v)))
+      out.bend = { axis: e.bend.axis, v: Number(e.bend.v) };
     return out;
   });
   let seq = Number(s.seq) || 0;

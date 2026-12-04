@@ -65,7 +65,7 @@ function b64decode(s: string) {
 
 export function shareUrl(d: Diagram, name: string): string {
   const data = serialize(d, name);
-  const compact = { n: name, s: data.seq, N: data.nodes.map((x) => [x.id, x.kind[0], x.x, x.y, x.gain ?? '']), E: data.edges.map((e) => [e.id, e.from, e.to, e.sign ?? 0]) };
+  const compact = { n: name, s: data.seq, N: data.nodes.map((x) => [x.id, x.kind[0], x.x, x.y, x.gain ?? '']), E: data.edges.map((e) => [e.id, e.from, e.to, e.sign ?? 0, ...(e.bend ? [e.bend.axis, Math.round(e.bend.v)] : [])]) };
   const url = new URL(window.location.href);
   url.hash = `d=${b64encode(JSON.stringify(compact))}`;
   return url.toString();
@@ -81,7 +81,7 @@ export function readShareHash(): { d: Diagram; name: string } | null {
     const data = {
       seq: c.s,
       nodes: c.N.map(([id, k, x, y, gain]: any[]) => ({ id, kind: KINDS[k], x, y, ...(k === 'b' ? { gain } : {}) })),
-      edges: c.E.map(([id, from, to, sign]: any[]) => ({ id, from, to, ...(sign ? { sign } : {}) })),
+      edges: c.E.map(([id, from, to, sign, axis, v]: any[]) => ({ id, from, to, ...(sign ? { sign } : {}), ...(axis ? { bend: { axis, v } } : {}) })),
     };
     return { d: deserialize(data), name: c.n || 'Shared diagram' };
   } catch {

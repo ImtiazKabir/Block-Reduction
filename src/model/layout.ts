@@ -323,6 +323,7 @@ export function layout(src: Diagram, hint?: Diagram): Diagram {
   for (let r = -1; r >= rmin; r--)
     yOfRow.set(r, yOfRow.get(r + 1)! - (rows.get(r + 1) ?? 30) / 2 - 42 - (rows.get(r) ?? 30) / 2);
 
+  for (const e of d.edges) delete e.bend;
   for (const n of d.nodes) {
     n.x = xOf.get(n.id) ?? n.x;
     n.y = yOfRow.get(rowOf.get(n.id) ?? 0) ?? 0;
@@ -340,5 +341,23 @@ export function layout(src: Diagram, hint?: Diagram): Diagram {
     n.y = Math.round(n.y - minY + 70);
   }
   void byId;
+  return d;
+}
+
+/**
+ * Textbook layout that stays where the diagram already is: the result is
+ * shifted so input R keeps its position (nothing jumps across the canvas).
+ */
+export function tidy(src: Diagram, hint?: Diagram): Diagram {
+  const d = layout(src, hint);
+  const r0 = src.nodes.find((n) => n.kind === 'input');
+  const r1 = d.nodes.find((n) => n.kind === 'input');
+  if (r0 && r1) {
+    const dx = Math.round(r0.x - r1.x), dy = Math.round(r0.y - r1.y);
+    for (const n of d.nodes) {
+      n.x += dx;
+      n.y += dy;
+    }
+  }
   return d;
 }

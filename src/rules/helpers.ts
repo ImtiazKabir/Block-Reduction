@@ -17,7 +17,7 @@ import {
   gainOf,
 } from '../model/graph';
 import { analyze } from '../model/layout';
-import { nodeSize } from '../model/geometry';
+import { nodeSize, midOfEdge, Pt } from '../model/geometry';
 import { Outcome, StepResult } from './types';
 
 export const fail = (reason: string): Outcome => ({ ok: false, reason });
@@ -86,14 +86,33 @@ export function pickMain(d: Diagram, cands: DEdge[], sel: Selection, end: 'from'
   return [...cands].sort((a, b) => score(b) - score(a))[0];
 }
 
+/**
+ * Where to put a part inserted on wire `edgeId`: the middle of that wire's
+ * route in the diagram before the rule, nudged so it doesn't sit on a part.
+ */
+export function spotFor(d0: Diagram, edgeId: string, d: Diagram): Pt {
+  const e0 = d0.edges.find((x) => x.id === edgeId);
+  const base = e0 ? midOfEdge(d0, e0) : { x: 0, y: 0 };
+  const tries: [number, number][] = [[0, 0], [45, 0], [-45, 0], [0, 55], [0, -55], [90, 0], [-90, 0], [0, 110]];
+  for (const [dx, dy] of tries) {
+    const p = { x: base.x + dx, y: base.y + dy };
+    const clash = d.nodes.some((n) => {
+      const s = nodeSize(n);
+      return Math.abs(n.x - p.x) < s.w / 2 + 36 && Math.abs(n.y - p.y) < s.h / 2 + 26;
+    });
+    if (!clash) return p;
+  }
+  return base;
+}
+
 /** A take-off point that carries the signal on edge e (inserting one if needed). */
 export function tapEdge(d: Diagram, e: DEdge, cache: Map<string, string>): string {
   const src = node(d, e.from);
   if (src.kind === 'takeoff') return src.id;
   const hit = cache.get(e.id);
   if (hit) return hit;
-  const dst = node(d, e.to);
-  const t = newTakeoff(d, (src.x + dst.x) / 2, (src.y + dst.y) / 2);
+  const at = midOfEdge(d, e);
+  const t = newTakeoff(d, at.x, at.y);
   addEdge(d, src.id, t.id);
   e.from = t.id;
   cache.set(e.id, t.id);

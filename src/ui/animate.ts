@@ -2,7 +2,7 @@
 import { Diagram, DNode, DEdge, Selection } from '../model/graph';
 import { StepResult } from '../rules/types';
 
-export type Cls = '' | 'hl' | 'new' | 'sel' | 'hint';
+export type Cls = '' | 'hl' | 'new' | 'sel' | 'hint' | 'move';
 
 export interface DrawNode {
   node: DNode;
@@ -24,18 +24,59 @@ export interface Frame {
   bounds: Diagram[]; // diagrams whose bbox the view should cover
 }
 
+/** One part sliding to its tidy position, during [t0, t1] ms of the tidy phase. */
+export interface TidyMove {
+  id: string;
+  from: { x: number; y: number };
+  to: { x: number; y: number };
+  t0: number;
+  t1: number;
+}
+export interface TidyPlan {
+  final: Diagram;
+  moves: TidyMove[];
+  total: number;
+  pause: number; // ms of stillness before the first part moves
+}
+
+/**
+ * A step animation: highlight → morph `from` into `to` (the rule's direct,
+ * untidied result) → settle, then optionally a tidy phase that moves the
+ * parts one at a time to `tidy.final`. A standalone tidy uses only the last
+ * phase (hl = morph = settle = 0).
+ */
 export interface Anim {
   from: Diagram;
   to: Diagram;
-  result: StepResult;
+  result?: StepResult;
   ruleId: number;
   start: number;
   hl: number; // ms
   morph: number;
   settle: number;
+  tidy?: TidyPlan;
 }
 
-export const animTotal = (a: Anim) => a.hl + a.morph + a.settle;
+export const animTotal = (a: Anim) => a.hl + a.morph + a.settle + (a.tidy ? a.tidy.pause + a.tidy.total : 0);
+
+/** Order parts left-to-right (then top-to-bottom) and give each its own slot. */
+export function makeTidyPlan(mid: Diagram, final: Diagram, perMs: number, pause = 350): TidyPlan | undefined {
+  const at = new Map(final.nodes.map((n) => [n.id, n]));
+  const moving = mid.nodes
+    .map((n) => ({ n, f: at.get(n.id) }))
+    .filter(({ n, f }) => f && (Math.hypot(f.x - n.x, f.y - n.y) > 3 || (n.kind === 'block' && !!f.flip !== !!n.flip)))
+    .sort((a, b) => a.f!.x - b.f!.x || a.f!.y - b.f!.y);
+  const bendChanged = mid.edges.some((e) => e.bend);
+  if (!moving.length && !bendChanged) return undefined;
+  const moves: TidyMove[] = [];
+  let t = 0;
+  for (const { n, f } of moving) {
+    moves.push({ id: n.id, from: { x: n.x, y: n.y }, to: { x: f!.x, y: f!.y }, t0: t, t1: t + perMs });
+    t += perMs * 0.75;
+  }
+  const total = moving.length ? t + perMs * 0.25 : perMs;
+  return { final, moves, total, pause };
+}
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const clamp = (t: number) => Math.max(0, Math.min(1, t));
@@ -57,20 +98,29 @@ function selStyles(sel: Selection, cls: Cls) {
   };
 }
 
-export function animPhase(a: Anim, now: number): { phase: 'hl' | 'morph' | 'settle' | 'done'; t: number } {
+export type Phase = 'hl' | 'morph' | 'settle' | 'tidy' | 'done';
+
+export function animPhase(a: Anim, now: number): { phase: Phase; t: number } {
   const e = now - a.start;
   if (e < a.hl) return { phase: 'hl', t: e / a.hl };
   if (e < a.hl + a.morph) return { phase: 'morph', t: (e - a.hl) / a.morph };
-  if (e < animTotal(a)) return { phase: 'settle', t: (e - a.hl - a.morph) / a.settle };
+  if (e < a.hl + a.morph + a.settle) return { phase: 'settle', t: (e - a.hl - a.morph) / a.settle };
+  if (a.tidy && e < animTotal(a)) return { phase: 'tidy', t: e - a.hl - a.morph - a.settle - a.tidy.pause };
   return { phase: 'done', t: 1 };
 }
+
+/** The diagram shown at the end of an animation. */
+export const animFinal = (a: Anim) => a.tidy?.final ?? a.to;
 
 export function frameAt(a: Anim, now: number): Frame {
   const { phase, t } = animPhase(a, now);
   const { from, to, result } = a;
-  if (phase === 'hl') return staticFrame(from, selStyles(result.involved, 'hl'));
-  if (phase === 'settle' || phase === 'done')
-    return staticFrame(to, phase === 'settle' ? { nodes: Object.fromEntries(result.created.map((id) => [id, 'new' as Cls])) } : {});
+  if (phase === 'hl') return staticFrame(from, result ? selStyles(result.involved, 'hl') : {});
+  if (phase === 'settle')
+    return staticFrame(to, result ? { nodes: Object.fromEntries(result.created.map((id) => [id, 'new' as Cls])) } : {});
+  if (phase === 'tidy') return tidyFrame(to, a.tidy!, t);
+  if (phase === 'done') return staticFrame(animFinal(a));
+  if (!result) return staticFrame(to);
 
   const oldIds = new Map(from.nodes.map((n) => [n.id, n]));
   const newIds = new Map(to.nodes.map((n) => [n.id, n]));
@@ -130,4 +180,31 @@ export function frameAt(a: Anim, now: number): Frame {
     edges.push({ key: keep ? e.id : `${e.id}@new`, edge: e, opacity: keep ? 1 : fadeIn, cls: keep ? '' : 'new', ctx: newFrame });
   }
   return { nodes, edges, bounds: [from, to] };
+}
+
+/** Tidy phase at `e` ms: each part slides on its own, wires follow their ends. */
+export function tidyFrame(mid: Diagram, plan: TidyPlan, e: number): Frame {
+  const fin = new Map(plan.final.nodes.map((n) => [n.id, n]));
+  const mv = new Map(plan.moves.map((m) => [m.id, m]));
+  const started = new Set<string>();
+  const cls: Record<string, Cls> = {};
+  const nodes = mid.nodes.map((n) => {
+    const m = mv.get(n.id);
+    if (!m) return n;
+    const k = ease(clamp((e - m.t0) / (m.t1 - m.t0)));
+    if (e >= m.t0) started.add(n.id);
+    if (k > 0 && k < 1) cls[n.id] = 'move';
+    const f = fin.get(n.id);
+    return { ...n, x: lerp(m.from.x, m.to.x, k), y: lerp(m.from.y, m.to.y, k), flip: k >= 1 ? f?.flip : n.flip };
+  });
+  // a hand-placed wire bend is dropped once one of its ends starts to move
+  const edges = mid.edges.map((x) => {
+    if (!x.bend || !(started.has(x.from) || started.has(x.to) || e > 0)) return x;
+    const { bend: _b, ...rest } = x;
+    return rest;
+  });
+  const cur: Diagram = { ...mid, nodes, edges };
+  const fr = staticFrame(cur, { nodes: cls });
+  fr.bounds = [mid, plan.final];
+  return fr;
 }

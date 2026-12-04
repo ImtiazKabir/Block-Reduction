@@ -13,6 +13,7 @@ import {
   inOf,
   newBlock,
   newSummer,
+  spotFor,
   tapEdge,
   pickMain,
   width,
@@ -102,8 +103,8 @@ export const takeoffBeforeBlock: Rule = {
     const created: string[] = [];
     const spawnFrom: Record<string, string> = {};
     for (const e of others) {
-      const dst = node(d, e.to);
-      const K = newBlock(d, gainOf(G), (T.x + dst.x) / 2, dst.y);
+      const at = spotFor(d0, e.id, d);
+      const K = newBlock(d, gainOf(G), at.x, at.y);
       addEdge(d, T.id, K.id);
       e.from = K.id;
       created.push(K.id);
@@ -165,8 +166,8 @@ export const takeoffAfterBlock: Rule = {
     const spawnFrom: Record<string, string> = {};
     const ig = inv(gainOf(G));
     for (const e of others) {
-      const dst = node(d, e.to);
-      const K = newBlock(d, ig, (T.x + dst.x) / 2, dst.y);
+      const at = spotFor(d0, e.id, d);
+      const K = newBlock(d, ig, at.x, at.y);
       addEdge(d, T.id, K.id);
       e.from = K.id;
       created.push(K.id);
@@ -234,8 +235,8 @@ export const takeoffBeforeAdder: Rule = {
     const spawnFrom: Record<string, string> = {};
     const cache = new Map<string, string>();
     for (const bj of branches) {
-      const dst = node(d, bj.to);
-      const Sj = newSummer(d, (T.x + dst.x) / 2, dst.y);
+      const at = spotFor(d0, bj.id, d);
+      const Sj = newSummer(d, at.x, at.y);
       created.push(Sj.id);
       spawnFrom[Sj.id] = S.id;
       bj.from = Sj.id;
@@ -308,8 +309,8 @@ export const takeoffAfterAdder: Rule = {
     const spawnFrom: Record<string, string> = {};
     const cache = new Map<string, string>();
     for (const bj of branches) {
-      const dst = node(d, bj.to);
-      const Sj = newSummer(d, (T.x + dst.x) / 2, dst.y);
+      const at = spotFor(d0, bj.id, d);
+      const Sj = newSummer(d, at.x, at.y);
       created.push(Sj.id);
       spawnFrom[Sj.id] = S.id;
       bj.from = Sj.id;
@@ -424,9 +425,9 @@ export const adderBeforeBlock: Rule = {
     const created: string[] = [];
     const spawnFrom: Record<string, string> = {};
     for (const ei of others) {
-      const src = node(d, ei.from);
       const sign = ei.sign ?? 1;
-      const K = newBlock(d, ig, (src.x + S.x) / 2, src.y);
+      const at = spotFor(d0, ei.id, d);
+      const K = newBlock(d, ig, at.x, at.y);
       retarget(d, ei, K.id);
       addEdge(d, K.id, S.id, sign);
       created.push(K.id);
@@ -489,9 +490,9 @@ export const adderAfterBlock: Rule = {
     const created: string[] = [];
     const spawnFrom: Record<string, string> = {};
     for (const ei of others) {
-      const src = node(d, ei.from);
       const sign = ei.sign ?? 1;
-      const K = newBlock(d, gainOf(G), (src.x + S.x) / 2, src.y);
+      const at = spotFor(d0, ei.id, d);
+      const K = newBlock(d, gainOf(G), at.x, at.y);
       retarget(d, ei, K.id);
       addEdge(d, K.id, S.id, sign);
       created.push(K.id);

@@ -213,12 +213,14 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
       <div className="help">
         <h4>Build</h4>
         <ul>
-          <li>Pick a <b>preset</b>, or add blocks, adders and take-off points from the toolbar.</li>
+          <li>Pick a <b>preset</b>, or add blocks, adders and take-off points from the toolbar (they appear in the middle of the view).</li>
           <li>
-            Choose <b>Wire</b>, then drag from one element to another to connect them. Dragging from an element that already has an output, or
-            from the middle of a wire, creates a take-off point automatically.
+            <b>Left-drag</b> a part to move it, or a wire to reposition that wire. <b>Right-drag</b> from one part to another to connect them.
+            Right-dragging from an element that already has an output, or from the middle of a wire, creates a take-off point automatically.
           </li>
-          <li>Click a <b>+/−</b> sign next to an adder input to flip it. Double-click a block to rename it (G1, H2, K, 1/G …).</li>
+          <li>Drop a new take-off point, block or adder <b>onto a wire</b> to insert it: the incoming side becomes its input, the outgoing side its output.</li>
+          <li><b>Double-click</b> a block to rename it (G1, H2, K, 1/G …). Click a <b>+/−</b> sign next to an adder input to flip it.</li>
+          <li><b>Mouse wheel</b> zooms, dragging empty space pans, and <b>Fit</b> shows the whole diagram. <b>Tidy layout</b> arranges it neatly.</li>
           <li>Press <b>Start reduction</b> when the diagram is complete.</li>
         </ul>
         <h4>Reduce</h4>
@@ -229,6 +231,10 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
             <b>Hint</b> highlights the next step of the class algorithm. <b>Auto step</b> performs it, <b>Auto play</b> runs to the end.
           </li>
           <li>Click any step in the list to go back to it. Undo/redo works too.</li>
+          <li>
+            You can drag parts and wires here too. With <b>Auto-tidy</b> on (header), each step is shown as it is and then tidied, one part at a time.
+            With it off, the diagram stays as you arranged it; use <b>Tidy now</b> any time.
+          </li>
         </ul>
         <h4>Display</h4>
         <ul>
@@ -305,7 +311,7 @@ export function DemoDialog({ ruleId, onClose }: { ruleId: number; onClose: () =>
         ))}
       </div>
       <div className="demo-canvas">
-        <Canvas frame={frame} mode="reduce" />
+        <Canvas frame={frame} mode="reduce" fitKey={ruleId} interactive={false} />
       </div>
       <div className={`demo-explain ${phase >= 2 ? 'show' : ''}`}>
         <p>{data.result.explanation}</p>

@@ -1,6 +1,6 @@
 import { sym, toText } from '../model/algebra';
-import { Diagram, DNode, cloneDiagram, node, inEdges, outEdges, addEdge, addNode, removeNode, removeEdge, findNode } from '../model/graph';
-import { edgePath, Pt } from '../model/geometry';
+import { Diagram, DNode, DEdge, cloneDiagram, node, inEdges, outEdges, addEdge, addNode, removeNode, removeEdge, findNode } from '../model/graph';
+import { edgePath, nearestOnEdge, Pt } from '../model/geometry';
 
 export const snap = (v: number) => Math.round(v / 10) * 10;
 
@@ -105,5 +105,68 @@ export function moveNode(d0: Diagram, id: string, p: Pt): Diagram {
   n.x = snap(p.x);
   n.y = snap(p.y);
   for (const m of d.nodes) delete m.flip; // orientation follows the drawing again
+  return d;
+}
+
+/** The wire (if any) lying under a free part's centre, ignoring its own wires. */
+export function edgeUnder(d: Diagram, nodeId: string, tol = 12): string | null {
+  const n = findNode(d, nodeId);
+  if (!n || !['takeoff', 'block', 'summer'].includes(n.kind)) return null;
+  if (d.edges.some((e) => e.from === nodeId || e.to === nodeId)) return null; // only unconnected parts
+  let best: { id: string; dist: number } | null = null;
+  for (const e of d.edges) {
+    const h = nearestOnEdge(d, e, n);
+    if (h.dist < tol && (!best || h.dist < best.dist)) best = { id: e.id, dist: h.dist };
+  }
+  return best?.id ?? null;
+}
+
+/**
+ * Splice an unconnected part into wire `edgeId`: the wire's source now feeds
+ * the part and the part feeds the wire's old target (A→B becomes A→N→B).
+ * The part is snapped onto the wire so it stays straight.
+ */
+export function spliceInto(d0: Diagram, nodeId: string, edgeId: string): Diagram {
+  const d = cloneDiagram(d0);
+  const e = d.edges.find((x) => x.id === edgeId)!;
+  const n = node(d, nodeId);
+  const hit = nearestOnEdge(d0, d0.edges.find((x) => x.id === edgeId)!, n);
+  n.x = snap(hit.pt.x);
+  n.y = snap(hit.pt.y);
+  if (hit.axis === 'y') n.y = hit.pt.y;
+  else n.x = hit.pt.x;
+  const to = e.to;
+  const sign = e.sign;
+  e.to = nodeId;
+  delete e.bend;
+  if (n.kind === 'summer') e.sign = 1;
+  else delete e.sign;
+  const ne = addEdge(d, nodeId, to, sign);
+  if (sign) ne.sign = sign;
+  for (const m of d.nodes) delete m.flip;
+  return d;
+}
+
+/** Move several parts by the same offset (the dragged one lands on `p`). */
+export function moveNodes(d0: Diagram, ids: string[], lead: string, p: Pt): Diagram {
+  const d = cloneDiagram(d0);
+  const L = node(d, lead);
+  const dx = snap(p.x) - L.x, dy = snap(p.y) - L.y;
+  if (!dx && !dy) return d0;
+  for (const id of ids) {
+    const n = findNode(d, id);
+    if (n) {
+      n.x += dx;
+      n.y += dy;
+    }
+  }
+  for (const m of d.nodes) delete m.flip; // orientation follows the drawing again
+  return d;
+}
+
+export function setBend(d0: Diagram, edgeId: string, bend: NonNullable<DEdge['bend']>): Diagram {
+  const d = cloneDiagram(d0);
+  const e = d.edges.find((x) => x.id === edgeId);
+  if (e) e.bend = { axis: bend.axis, v: snap(bend.v) };
   return d;
 }

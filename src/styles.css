@@ -239,16 +239,123 @@ kbd {
 .build .stage-foot {
   justify-content: flex-end;
 }
-.canvas {
+.canvas-wrap {
+  position: relative;
   flex: 1;
-  width: 100%;
   min-height: 300px;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
   touch-action: none;
   user-select: none;
+  cursor: default;
+}
+.canvas.panning {
+  cursor: grabbing;
+}
+.canvas .node {
+  cursor: move;
+}
+.canvas .edge .hit {
+  cursor: move;
+}
+.canvas.wiremode .node,
+.canvas.wiremode .edge .hit {
+  cursor: crosshair;
+}
+.zoom-ctl {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 3px;
+  box-shadow: var(--shadow);
+}
+.zoom-ctl button {
+  padding: 2px 9px;
+}
+.zoom-ctl .fit {
+  font-size: 12.5px;
+}
+.zoom-pct {
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 40px;
+  text-align: center;
+}
+.rename {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+}
+.rename input {
+  width: 100%;
+  text-align: center;
+  font: 16px 'Cambria Math', 'Times New Roman', serif;
+  padding: 6px 8px;
+  border: 2px solid var(--accent);
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+}
+.rename-err {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--danger);
+  background: #fff;
+  border: 1px solid var(--danger);
+  border-radius: 6px;
+  padding: 3px 6px;
+  white-space: nowrap;
+}
+.node.move .shape,
+.node.move .halo {
+  stroke: var(--accent);
+  stroke-width: 3;
+  fill: var(--accent-soft);
+}
+.node.move .dot {
+  fill: var(--accent);
+}
+.bw .canvas .node.move .shape,
+.bw .canvas .node.move .halo {
+  stroke: #000;
+  stroke-width: 3;
+  fill: #eee;
+}
+.mouse-help {
+  margin: 0 0 8px;
+  padding-left: 16px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.mouse-help li {
+  margin-bottom: 3px;
+}
+.mouse-help b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.tidy-check {
+  align-self: center;
+  color: var(--ink);
+  font-size: 13px;
+  padding: 0 4px;
+}
+.tidy-row {
+  margin-top: 8px;
 }
 .row {
   display: flex;
@@ -813,7 +920,7 @@ kbd {
     order: 3;
     display: flex;
   }
-  .canvas {
+  .canvas-wrap {
     min-height: 300px;
     flex: none;
     height: 44vh;
@@ -982,9 +1089,12 @@ kbd {
   height: 300px;
   display: flex;
 }
-.demo-canvas .canvas {
+.demo-canvas .canvas-wrap {
   min-height: 0;
   height: 100%;
+}
+.demo-canvas .zoom-ctl {
+  display: none;
 }
 .demo-explain {
   min-height: 92px;

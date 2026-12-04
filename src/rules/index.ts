@@ -38,6 +38,12 @@ export function applyRule(rule: Rule, d: Diagram, sel: Selection): Outcome {
   if (!out.ok) return out;
   const r = out.result;
   r.notes = [...r.notes, ...cleanup(r.diagram, r)];
+  // a wire whose ends changed no longer fits the user's manual bend
+  const before = new Map(d.edges.map((e) => [e.id, e]));
+  for (const e of r.diagram.edges) {
+    const o = before.get(e.id);
+    if (e.bend && (!o || o.from !== e.from || o.to !== e.to)) delete e.bend;
+  }
   return out;
 }
 

@@ -240,7 +240,24 @@ export function route(P: Port, Q: Port): Pt[] {
 }
 
 export function edgePath(d: Diagram, e: DEdge): Pt[] {
-  return route(outPort(d, e), inPort(d, e));
+  const P = outPort(d, e), Q = inPort(d, e);
+  return e.bend ? routeVia(P, Q, e.bend) : route(P, Q);
+}
+
+/** Orthogonal route whose middle runs along a user-chosen channel. */
+export function routeVia(P: Port, Q: Port, bend: { axis: 'x' | 'y'; v: number }): Pt[] {
+  const s1 = { x: P.x + P.dx * STUB, y: P.y + P.dy * STUB };
+  const s2 = { x: Q.x - Q.dx * STUB, y: Q.y - Q.dy * STUB };
+  const v = bend.v;
+  if (bend.axis === 'x') {
+    // leave the port, go across to the channel, run along it, come back to the port
+    const pre = P.dy === 0 ? [P, { x: v, y: P.y }] : [P, s1, { x: v, y: s1.y }];
+    const post = Q.dy === 0 ? [{ x: v, y: Q.y }, Q] : [{ x: v, y: s2.y }, s2, Q];
+    return clean([...pre, ...post]);
+  }
+  const pre = P.dy !== 0 ? [P, { x: P.x, y: v }] : [P, s1, { x: s1.x, y: v }];
+  const post = Q.dy !== 0 ? [{ x: Q.x, y: v }, Q] : [{ x: s2.x, y: v }, s2, Q];
+  return clean([...pre, ...post]);
 }
 
 export function pathD(pts: Pt[]): string {
@@ -270,4 +287,46 @@ export function bbox(d: Diagram, pad = 40) {
   }
   if (!isFinite(x0)) return { x: 0, y: 0, w: 800, h: 400 };
   return { x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2 * pad, h: y1 - y0 + 2 * pad };
+}
+
+/** Closest point of an edge's drawn route to p, with the segment's orientation. */
+export function nearestOnEdge(d: Diagram, e: DEdge, p: Pt): { dist: number; pt: Pt; axis: 'x' | 'y' } {
+  let best = { dist: Infinity, pt: p, axis: 'y' as 'x' | 'y' };
+  let pts: Pt[];
+  try {
+    pts = edgePath(d, e);
+  } catch {
+    return best;
+  }
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i], b = pts[i + 1];
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const L = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L));
+    const q = { x: a.x + t * dx, y: a.y + t * dy };
+    const dist = Math.hypot(q.x - p.x, q.y - p.y);
+    if (dist < best.dist) best = { dist, pt: q, axis: Math.abs(dx) < Math.abs(dy) ? 'x' : 'y' };
+  }
+  return best;
+}
+
+/** Middle of the longest segment of an edge's route — a natural spot to insert a part. */
+export function midOfEdge(d: Diagram, e: DEdge): Pt {
+  let pts: Pt[];
+  try {
+    pts = edgePath(d, e);
+  } catch {
+    const a = findNode(d, e.from)!, b = findNode(d, e.to)!;
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  }
+  let bi = 0, bl = -1;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const l = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+    if (l > bl) {
+      bl = l;
+      bi = i;
+    }
+  }
+  const a = pts[bi], b = pts[Math.min(bi + 1, pts.length - 1)];
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
