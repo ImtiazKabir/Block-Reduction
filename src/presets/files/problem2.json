@@ -1,0 +1,162 @@
+{
+  "format": "block-reduction/v1",
+  "name": "Untitled circuit",
+  "seq": 84,
+  "nodes": [
+    {
+      "id": "R",
+      "kind": "input",
+      "x": 90,
+      "y": -40
+    },
+    {
+      "id": "C",
+      "kind": "output",
+      "x": 790,
+      "y": -40
+    },
+    {
+      "id": "s56",
+      "kind": "summer",
+      "x": 200,
+      "y": -40
+    },
+    {
+      "id": "s57",
+      "kind": "summer",
+      "x": 200,
+      "y": 60
+    },
+    {
+      "id": "b58",
+      "kind": "block",
+      "x": 320,
+      "y": -40,
+      "gain": "G1"
+    },
+    {
+      "id": "b59",
+      "kind": "block",
+      "x": 590,
+      "y": -40,
+      "gain": "G2"
+    },
+    {
+      "id": "s60",
+      "kind": "summer",
+      "x": 480,
+      "y": -40
+    },
+    {
+      "id": "b61",
+      "kind": "block",
+      "x": 320,
+      "y": 60,
+      "gain": "H1"
+    },
+    {
+      "id": "b62",
+      "kind": "block",
+      "x": 600,
+      "y": 70,
+      "gain": "H2"
+    },
+    {
+      "id": "b63",
+      "kind": "block",
+      "x": 450,
+      "y": 160,
+      "gain": "H3"
+    },
+    {
+      "id": "t70",
+      "kind": "takeoff",
+      "x": 410,
+      "y": -40
+    },
+    {
+      "id": "t76",
+      "kind": "takeoff",
+      "x": 710,
+      "y": -40
+    }
+  ],
+  "edges": [
+    {
+      "id": "e64",
+      "from": "R",
+      "to": "s56",
+      "sign": 1
+    },
+    {
+      "id": "e65",
+      "from": "s56",
+      "to": "b58"
+    },
+    {
+      "id": "e66",
+      "from": "b58",
+      "to": "t70"
+    },
+    {
+      "id": "e67",
+      "from": "s60",
+      "to": "b59"
+    },
+    {
+      "id": "e68",
+      "from": "s57",
+      "to": "s56",
+      "sign": -1
+    },
+    {
+      "id": "e71",
+      "from": "t70",
+      "to": "s60",
+      "sign": 1
+    },
+    {
+      "id": "e72",
+      "from": "b62",
+      "to": "s60",
+      "sign": -1
+    },
+    {
+      "id": "e73",
+      "from": "t70",
+      "to": "b61"
+    },
+    {
+      "id": "e74",
+      "from": "b61",
+      "to": "s57",
+      "sign": 1
+    },
+    {
+      "id": "e75",
+      "from": "b59",
+      "to": "t76"
+    },
+    {
+      "id": "e77",
+      "from": "t76",
+      "to": "C"
+    },
+    {
+      "id": "e82",
+      "from": "b63",
+      "to": "s57",
+      "sign": 1
+    },
+    {
+      "id": "e83",
+      "from": "t76",
+      "to": "b62"
+    },
+    {
+      "id": "e84",
+      "from": "t76",
+      "to": "b63"
+    }
+  ]
+}

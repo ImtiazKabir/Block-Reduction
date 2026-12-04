@@ -1,0 +1,207 @@
+{
+  "format": "block-reduction/v1",
+  "name": "Untitled circuit",
+  "seq": 55,
+  "nodes": [
+    {
+      "id": "R",
+      "kind": "input",
+      "x": 70,
+      "y": 90
+    },
+    {
+      "id": "C",
+      "kind": "output",
+      "x": 880,
+      "y": 90
+    },
+    {
+      "id": "s25",
+      "kind": "summer",
+      "x": 140,
+      "y": 90
+    },
+    {
+      "id": "s26",
+      "kind": "summer",
+      "x": 230,
+      "y": 90
+    },
+    {
+      "id": "b27",
+      "kind": "block",
+      "x": 330,
+      "y": 90,
+      "gain": "G1"
+    },
+    {
+      "id": "s28",
+      "kind": "summer",
+      "x": 430,
+      "y": 90
+    },
+    {
+      "id": "b29",
+      "kind": "block",
+      "x": 530,
+      "y": 90,
+      "gain": "G2"
+    },
+    {
+      "id": "b30",
+      "kind": "block",
+      "x": 660,
+      "y": 90,
+      "gain": "G3"
+    },
+    {
+      "id": "s31",
+      "kind": "summer",
+      "x": 770,
+      "y": 90
+    },
+    {
+      "id": "b32",
+      "kind": "block",
+      "x": 630,
+      "y": -10,
+      "gain": "G4"
+    },
+    {
+      "id": "b33",
+      "kind": "block",
+      "x": 390,
+      "y": 230,
+      "gain": "H1"
+    },
+    {
+      "id": "b34",
+      "kind": "block",
+      "x": 720,
+      "y": 190,
+      "gain": "H2"
+    },
+    {
+      "id": "t43",
+      "kind": "takeoff",
+      "x": 830,
+      "y": 90
+    },
+    {
+      "id": "t48",
+      "kind": "takeoff",
+      "x": 590,
+      "y": 90
+    },
+    {
+      "id": "t52",
+      "kind": "takeoff",
+      "x": 470,
+      "y": 90
+    }
+  ],
+  "edges": [
+    {
+      "id": "e35",
+      "from": "R",
+      "to": "s25",
+      "sign": 1
+    },
+    {
+      "id": "e36",
+      "from": "s25",
+      "to": "s26",
+      "sign": 1
+    },
+    {
+      "id": "e37",
+      "from": "s26",
+      "to": "b27"
+    },
+    {
+      "id": "e38",
+      "from": "b27",
+      "to": "s28",
+      "sign": 1
+    },
+    {
+      "id": "e39",
+      "from": "s28",
+      "to": "t52"
+    },
+    {
+      "id": "e40",
+      "from": "b29",
+      "to": "t48"
+    },
+    {
+      "id": "e41",
+      "from": "b30",
+      "to": "s31",
+      "sign": 1
+    },
+    {
+      "id": "e42",
+      "from": "s31",
+      "to": "t43"
+    },
+    {
+      "id": "e44",
+      "from": "t43",
+      "to": "C"
+    },
+    {
+      "id": "e45",
+      "from": "t43",
+      "to": "b34"
+    },
+    {
+      "id": "e46",
+      "from": "b34",
+      "to": "s28",
+      "sign": -1
+    },
+    {
+      "id": "e47",
+      "from": "t43",
+      "to": "s25",
+      "sign": -1,
+      "bend": {
+        "axis": "y",
+        "v": 280
+      }
+    },
+    {
+      "id": "e49",
+      "from": "t48",
+      "to": "b30"
+    },
+    {
+      "id": "e50",
+      "from": "t48",
+      "to": "b33"
+    },
+    {
+      "id": "e51",
+      "from": "b33",
+      "to": "s26",
+      "sign": -1
+    },
+    {
+      "id": "e53",
+      "from": "t52",
+      "to": "b29"
+    },
+    {
+      "id": "e54",
+      "from": "t52",
+      "to": "b32"
+    },
+    {
+      "id": "e55",
+      "from": "b32",
+      "to": "s31",
+      "sign": 1
+    }
+  ]
+}

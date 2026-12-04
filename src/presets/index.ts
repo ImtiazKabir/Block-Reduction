@@ -1,5 +1,9 @@
 import { parseExpr } from '../model/algebra';
-import { Diagram, DNode, DEdge } from '../model/graph';
+import { Diagram, DNode, DEdge, deserialize } from '../model/graph';
+import problem1 from './files/problem1.json';
+import problem2 from './files/problem2.json';
+import problem3 from './files/problem3.json';
+import problem4 from './files/problem4.json';
 import { layout } from '../model/layout';
 
 /** Tiny builder: presets are described by topology only; positions come from auto-layout. */
@@ -242,5 +246,34 @@ export const PRESETS: Preset[] = [
         .w(t3, '-', s3);
       return b.done();
     },
+  },
+  // hand-drawn problems, kept with their own layout
+  {
+    key: 'problem-1',
+    name: 'Feed-forward with three loops',
+    level: 'Advanced',
+    note: 'A feed-forward block G4, two feedback loops H1 and H2, and a unity loop from C back to the input.',
+    build: () => deserialize(problem1),
+  },
+  {
+    key: 'problem-2',
+    name: 'Two feedbacks joined at an adder',
+    level: 'Advanced',
+    note: 'H1 and H3 are summed in the feedback path before reaching the first adder.',
+    build: () => deserialize(problem2),
+  },
+  {
+    key: 'problem-3',
+    name: 'Feedback adders in a chain (G1–G5)',
+    level: 'Advanced',
+    note: 'Three feedback paths H2, H3 and H4 combine through two adders; H1 is positive feedback.',
+    build: () => deserialize(problem3),
+  },
+  {
+    key: 'problem-4',
+    name: 'Feedback adder network (G1–G5)',
+    level: 'Advanced',
+    note: 'Same C/R as the previous problem, drawn with a different arrangement of feedback adders.',
+    build: () => deserialize(problem4),
   },
 ];

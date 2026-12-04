@@ -2,6 +2,14 @@ import { describe, it, expect } from 'vitest';
 import { parseExpr as P, mul, div, add, inv, equals, toText, isOne, toExpr, toLatex, ONE, sym, neg } from '../src/model/algebra';
 
 describe('algebra', () => {
+  it('cancels a factor hidden inside an expanded polynomial', () => {
+    const a = P('1 - G3*G4*H3*H4');
+    const b = P('1 + G2*H1');
+    const expanded = P('1 + G2*H1 - G3*G4*H3*H4 - G2*H1*G3*G4*H3*H4');
+    expect(toText(div(a, expanded))).toBe(toText(inv(b)));
+    expect(toText(div(expanded, a))).toBe(toText(b));
+  });
+
   it('cancels G·(1/G)', () => {
     expect(isOne(mul(P('G1'), inv(P('G1'))))).toBe(true);
   });

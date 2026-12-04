@@ -157,7 +157,98 @@ function build(n: number, d: number, vmap: Map<string, number>, fmap: Map<string
     .filter(([, x]) => x.e !== 0)
     .sort((a, b) => factorCmp(a[1].p, b[1].p, a[0], b[0]))
     .map(([, x]) => x);
-  return { n: n / g, d: d / g, v, f };
+  return cancelFactors({ n: n / g, d: d / g, v, f });
+}
+
+/* ---- cancelling a factor that divides one on the other side of the bar ---- */
+
+/** Lexicographic monomial order (a true monomial order, needed for division). */
+function lexCmp(a: Mono, b: Mono): number {
+  let i = 0, j = 0;
+  while (i < a.length || j < b.length) {
+    const sa = a[i]?.[0], sb = b[j]?.[0];
+    const c = sa === undefined ? 1 : sb === undefined ? -1 : symCmp(sa, sb);
+    if (c < 0) return 1; // a has a power of an earlier symbol that b lacks
+    if (c > 0) return -1;
+    if (a[i][1] !== b[j][1]) return a[i][1] - b[j][1];
+    i++;
+    j++;
+  }
+  return 0;
+}
+
+function leading(p: Poly): Term {
+  let best = p[0];
+  for (const t of p) if (lexCmp(t.m, best.m) > 0) best = t;
+  return best;
+}
+
+const divCache = new Map<string, Poly | null>();
+
+/** a / b when b divides a exactly (integer coefficients), else null. */
+export function polyDivExact(a: Poly, b: Poly): Poly | null {
+  const key = polyKey(a) + '/' + polyKey(b);
+  if (divCache.has(key)) return divCache.get(key)!;
+  const res = divide(a, b);
+  if (divCache.size > 5000) divCache.clear();
+  divCache.set(key, res);
+  return res;
+}
+
+function divide(a: Poly, b: Poly): Poly | null {
+  if (!b.length) return null;
+  const degA = Math.max(...a.map((t) => monoDeg(t.m)));
+  const degB = Math.max(...b.map((t) => monoDeg(t.m)));
+  if (degB > degA) return null;
+  const symsA = new Set(a.flatMap((t) => t.m.map(([x]) => x)));
+  if (b.some((t) => t.m.some(([x]) => !symsA.has(x)))) return null;
+  const lb = leading(b);
+  let r = a;
+  const q: Term[] = [];
+  for (let guard = 0; r.length; guard++) {
+    if (guard > 4000) return null;
+    const lr = leading(r);
+    if (lr.c % lb.c !== 0) return null;
+    const m: Mono = [];
+    const have = new Map(lr.m);
+    for (const [x, pw] of lb.m) {
+      const h = have.get(x) ?? 0;
+      if (h < pw) return null;
+      have.set(x, h - pw);
+    }
+    for (const [x, pw] of have) if (pw > 0) m.push([x, pw]);
+    m.sort((u, v) => symCmp(u[0], v[0]));
+    const t: Term = { c: lr.c / lb.c, m };
+    q.push(t);
+    r = polyAdd(r, polyScale(polyMul([t], b), -1));
+  }
+  return polyNorm(q);
+}
+
+function powR(r: Rational, e: number): Rational {
+  let out = ONE;
+  const base = e < 0 ? inv(r) : r;
+  for (let i = 0; i < Math.abs(e); i++) out = mul(out, base);
+  return out;
+}
+
+/**
+ * If a numerator factor divides a denominator factor exactly (or the other
+ * way round), cancel it: e.g. (1 − a)/((1 − a)(1 + b)) expanded still
+ * simplifies to 1/(1 + b).
+ */
+function cancelFactors(r: Rational): Rational {
+  for (const big of r.f) {
+    for (const small of r.f) {
+      if (big === small || Math.sign(big.e) === Math.sign(small.e) || small.p.length > big.p.length) continue;
+      const q = polyDivExact(big.p, small.p);
+      if (!q) continue;
+      // big^e = small^e · q^e, and small^e cancels against small's own exponent
+      const rest: Rational = { ...r, f: r.f.filter((x) => x !== big) };
+      return mul(mul(rest, powR({ ...ONE, f: [{ p: small.p, e: 1 }] }, big.e)), powR(fromPoly(q), big.e));
+    }
+  }
+  return r;
 }
 
 function factorCmp(a: Poly, b: Poly, ka: string, kb: string): number {

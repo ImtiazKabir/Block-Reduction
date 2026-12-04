@@ -6,7 +6,7 @@ Students build a block diagram from input **R** to output **C** (or pick one of 
 ## Features
 
 - **Build** any diagram: blocks (G, H1, K, 1/G …), adders with +/− inputs, take-off points. Left-drag moves parts and wires, right-drag draws a wire (from a part or from the middle of a wire), double-click renames a block, and dropping a new part onto a wire inserts it. Pan and zoom freely (wheel, drag empty space, Fit).
-- **13 presets**, from a simple feedback loop to overlapping loops that need take-off point or adder shifting.
+- **17 presets**, from a simple feedback loop to overlapping loops that need take-off point or adder shifting, plus hand-drawn problems kept with their own layout (`src/presets/files/`).
 - **10 transformation rules**. Pick a rule, click the components, press *Apply*. If the rule doesn't fit, you get a specific explanation of why.
   1. Closed-loop (feedback) system: G/(1 ± GH)
   2. Blocks in series: gains multiply
