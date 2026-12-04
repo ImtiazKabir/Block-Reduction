@@ -100,6 +100,7 @@ export function outPort(d: Diagram, e: DEdge): Port {
       return summerPort(n, summerSide(d, n, e), true);
     }
     case 'takeoff': {
+      if (t.kind === 'summer') return takeoffExit(d, n, inPort(d, e), t).port;
       const dx = t.x - n.x;
       const dy = t.y - n.y;
       if (Math.abs(dy) > 12) return { x: n.x, y: n.y, dx: 0, dy: Math.sign(dy) };
@@ -137,20 +138,49 @@ function segHitsRect(a: Pt, b: Pt, x0: number, y0: number, x1: number, y1: numbe
 }
 
 /** How awkward a route is: bends, length, and running through parts. */
-function routeCost(d: Diagram, pts: Pt[], ends: DNode[], self: DNode): number {
+function routeCost(d: Diagram, pts: Pt[], ends: DNode[]): number {
   let c = (pts.length - 2) * 30;
   for (let i = 0; i + 1 < pts.length; i++) {
     const a = pts[i], b = pts[i + 1];
     c += (Math.abs(b.x - a.x) + Math.abs(b.y - a.y)) * 0.08;
-    const r = SUMMER_R - 2;
-    if (segHitsRect(a, b, self.x - r, self.y - r, self.x + r, self.y + r)) c += 120;
     for (const m of d.nodes) {
-      if (m === self || ends.includes(m) || m.kind === 'takeoff') continue;
+      if (m.kind === 'takeoff') continue;
+      const end = ends.includes(m);
+      if (end && (m.kind === 'input' || m.kind === 'output')) continue;
       const { w, h } = nodeSize(m);
-      if (segHitsRect(a, b, m.x - w / 2 + 2, m.y - h / 2 + 2, m.x + w / 2 - 2, m.y + h / 2 - 2)) c += 60;
+      // a wire may touch its own parts at the port, but not run back through them
+      if (segHitsRect(a, b, m.x - w / 2 + 2, m.y - h / 2 + 2, m.x + w / 2 - 2, m.y + h / 2 - 2)) c += end ? 120 : 60;
     }
   }
   return c;
+}
+
+const DIRS: Dir[] = [
+  { dx: 1, dy: 0 },
+  { dx: -1, dy: 0 },
+  { dx: 0, dy: 1 },
+  { dx: 0, dy: -1 },
+];
+
+/**
+ * Exit of take-off point t for a branch heading into port Q: whichever
+ * direction gives the cleanest route, but never straight back along the wire
+ * that feeds the take-off point.
+ */
+function takeoffExit(d: Diagram, t: DNode, Q: Port, target: DNode): { port: Port; cost: number } {
+  const feed = inEdges(d, t.id)[0];
+  const back = feed ? inPort(d, feed) : null;
+  let best: { port: Port; cost: number } | null = null;
+  for (const dir of DIRS) {
+    if (back && dir.dx === -back.dx && dir.dy === -back.dy) continue;
+    const P: Port = { x: t.x, y: t.y, ...dir };
+    const toward = dir.dy === 0 && Math.sign(Q.x - t.x) === dir.dx;
+    // habit: go straight toward the target, otherwise round underneath
+    const habit = toward ? 0 : dir.dy === 1 ? 0.5 : 1;
+    const cost = routeCost(d, route(P, Q), [t, target]) + habit;
+    if (!best || cost < best.cost) best = { port: P, cost };
+  }
+  return best!;
 }
 
 /**
@@ -168,15 +198,17 @@ function summerSides(d: Diagram, n: DNode): Map<string, Dir> {
     const other = findNode(d, out ? e.to : e.from)!;
     return SIDES.map((side, si) => {
       const mine = summerPort(n, side, out);
+      // textbook habit as a tie-break: inputs from the left, output to the right
+      const habit = out ? [2, 1, 1, 0][si] : [0, 1, 1, 2][si];
+      // a take-off point leaves in whatever direction suits this side best
+      if (!out && other.kind === 'takeoff') return takeoffExit(d, other, mine, n).cost + habit;
       let theirs: Port;
       if (other.kind === 'summer') {
         const dir = dominant(other, n);
         theirs = summerPort(other, dir, !out);
       } else theirs = out ? inPort(d, e) : outPort(d, e);
       const pts = out ? route(mine, theirs) : route(theirs, mine);
-      // textbook habit as a tie-break: inputs from the left, output to the right
-      const habit = out ? [2, 1, 1, 0][si] : [0, 1, 1, 2][si];
-      return routeCost(d, pts, [other], n) + habit;
+      return routeCost(d, pts, [other, n]) + habit;
     });
   });
   const k = wires.length;

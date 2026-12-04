@@ -55,4 +55,32 @@ describe('adder wires use separate sides', () => {
     };
     expect([side('e1'), side('e2'), side('e3'), side('e4', true)]).toEqual(['L', 'R', 'T', 'B']);
   });
+
+  for (const [label, fx, fy] of [['fed from the right', 600, 0], ['fed from above', 400, -150]] as const) {
+    it(`a take-off point to the right enters the right slot (${label})`, () => {
+      const d: Diagram = {
+        seq: 10,
+        nodes: [
+          { id: 'R', kind: 'input', x: 0, y: 0 },
+          { id: 's', kind: 'summer', x: 200, y: 0 },
+          { id: 'g', kind: 'block', x: 200, y: 150, gain: sym('G') },
+          { id: 'C', kind: 'output', x: 400, y: 250 },
+          { id: 'f', kind: 'block', x: fx, y: fy, gain: sym('H') },
+          { id: 't', kind: 'takeoff', x: 400, y: 0 },
+          { id: 'x', kind: 'output', x: 400, y: 120 },
+        ],
+        edges: [
+          { id: 'e1', from: 'R', to: 's', sign: 1 },
+          { id: 'e2', from: 'f', to: 't' },
+          { id: 'e3', from: 't', to: 's', sign: -1 },
+          { id: 'e4', from: 't', to: 'x' },
+          { id: 'e5', from: 's', to: 'g' },
+          { id: 'e6', from: 'g', to: 'C' },
+        ],
+      };
+      const e3 = d.edges.find((e) => e.id === 'e3')!;
+      expect(sideAt(d, 's', inPort(d, e3))).toBe('R');
+      expect(outPort(d, e3).dx).toBe(-1);
+    });
+  }
 });
