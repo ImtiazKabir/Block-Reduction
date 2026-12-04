@@ -77,14 +77,6 @@ export interface Port extends Pt {
   dy: number;
 }
 
-function sideToward(n: DNode, other: Pt, preferBelowForRight: boolean): { dx: number; dy: number } {
-  const dx = other.x - n.x;
-  const dy = other.y - n.y;
-  if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx) * 0.25) return { dx: 0, dy: Math.sign(dy) };
-  if (dx >= 0) return preferBelowForRight ? { dx: 0, dy: 1 } : { dx: 1, dy: 0 };
-  return { dx: -1, dy: 0 };
-}
-
 /** Is there another node on the same row strictly between a and b? */
 function rowBlocked(d: Diagram, a: DNode, b: DNode): boolean {
   if (Math.abs(a.y - b.y) > 6) return false;
@@ -105,8 +97,7 @@ export function outPort(d: Diagram, e: DEdge): Port {
     case 'input':
       return { x: n.x + 12, y: n.y, dx: 1, dy: 0 };
     case 'summer': {
-      const s = sideToward(n, t, false);
-      return { x: n.x + s.dx * SUMMER_R, y: n.y + s.dy * SUMMER_R, ...s };
+      return summerPort(n, summerSide(d, n, e), true);
     }
     case 'takeoff': {
       const dx = t.x - n.x;
@@ -121,26 +112,107 @@ export function outPort(d: Diagram, e: DEdge): Port {
   }
 }
 
-function summerSide(d: Diagram, n: DNode, e: DEdge): { dx: number; dy: number } {
-  const s = findNode(d, e.from)!;
-  const o = outEdges(d, n.id)[0];
-  const ot = o && findNode(d, o.to);
-  const outRight = !ot || ot.x >= n.x;
-  let side = sideToward(n, s, false);
-  if (side.dy === 0 && side.dx < 0 && rowBlocked(d, s, n)) side = { dx: 0, dy: -1 };
-  // A take-off point well to the left (and above/below) comes in through the
-  // left side — down/up then right — when no other input already uses it.
-  if (side.dy !== 0 && s.kind === 'takeoff' && s.x < n.x - 40) {
-    const leftUsed = inEdges(d, n.id).some((x) => {
-      if (x.id === e.id) return false;
-      const o = findNode(d, x.from)!;
-      return o.x < n.x - 4 && Math.abs(o.y - n.y) <= 12;
-    });
-    if (!leftUsed) side = { dx: -1, dy: 0 };
+type Dir = { dx: number; dy: number };
+const SIDES: Dir[] = [
+  { dx: -1, dy: 0 },
+  { dx: 0, dy: -1 },
+  { dx: 0, dy: 1 },
+  { dx: 1, dy: 0 },
+];
+
+/** Boundary port of a summer on a given side, facing `toward` for travel. */
+function summerPort(n: Pt, side: Dir, outward: boolean): Port {
+  return { x: n.x + side.dx * SUMMER_R, y: n.y + side.dy * SUMMER_R, dx: outward ? side.dx : -side.dx, dy: outward ? side.dy : -side.dy };
+}
+
+/** Dominant axis direction from a to b. */
+function dominant(a: Pt, b: Pt): Dir {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  return Math.abs(dx) >= Math.abs(dy) ? { dx: dx >= 0 ? 1 : -1, dy: 0 } : { dx: 0, dy: dy >= 0 ? 1 : -1 };
+}
+
+function segHitsRect(a: Pt, b: Pt, x0: number, y0: number, x1: number, y1: number): boolean {
+  const lx = Math.min(a.x, b.x), hx = Math.max(a.x, b.x), ly = Math.min(a.y, b.y), hy = Math.max(a.y, b.y);
+  return hx > x0 && lx < x1 && hy > y0 && ly < y1;
+}
+
+/** How awkward a route is: bends, length, and running through parts. */
+function routeCost(d: Diagram, pts: Pt[], ends: DNode[], self: DNode): number {
+  let c = (pts.length - 2) * 30;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i], b = pts[i + 1];
+    c += (Math.abs(b.x - a.x) + Math.abs(b.y - a.y)) * 0.08;
+    const r = SUMMER_R - 2;
+    if (segHitsRect(a, b, self.x - r, self.y - r, self.x + r, self.y + r)) c += 120;
+    for (const m of d.nodes) {
+      if (m === self || ends.includes(m) || m.kind === 'takeoff') continue;
+      const { w, h } = nodeSize(m);
+      if (segHitsRect(a, b, m.x - w / 2 + 2, m.y - h / 2 + 2, m.x + w / 2 - 2, m.y + h / 2 - 2)) c += 60;
+    }
   }
-  // the side used by the adder's own output must not be reused
-  if (side.dy === 0 && side.dx === (outRight ? 1 : -1)) side = { dx: 0, dy: s.y < n.y - 4 ? -1 : 1 };
-  return side;
+  return c;
+}
+
+/**
+ * Choose a side of adder n for each of its wires (inputs and the output)
+ * together, so the four sides are shared out sensibly: every wire is tried on
+ * every side, and the cheapest combination wins, using each side at most once
+ * while there are no more than four wires.
+ */
+function summerSides(d: Diagram, n: DNode): Map<string, Dir> {
+  const wires: { e: DEdge; out: boolean }[] = [
+    ...inEdges(d, n.id).map((e) => ({ e, out: false })),
+    ...outEdges(d, n.id).map((e) => ({ e, out: true })),
+  ];
+  const cost = wires.map(({ e, out }) => {
+    const other = findNode(d, out ? e.to : e.from)!;
+    return SIDES.map((side, si) => {
+      const mine = summerPort(n, side, out);
+      let theirs: Port;
+      if (other.kind === 'summer') {
+        const dir = dominant(other, n);
+        theirs = summerPort(other, dir, !out);
+      } else theirs = out ? inPort(d, e) : outPort(d, e);
+      const pts = out ? route(mine, theirs) : route(theirs, mine);
+      // textbook habit as a tie-break: inputs from the left, output to the right
+      const habit = out ? [2, 1, 1, 0][si] : [0, 1, 1, 2][si];
+      return routeCost(d, pts, [other], n) + habit;
+    });
+  });
+  const k = wires.length;
+  const res = new Map<string, Dir>();
+  if (!k) return res;
+  if (k > 6) {
+    wires.forEach((w, i) => res.set(w.e.id, SIDES[cost[i].indexOf(Math.min(...cost[i]))]));
+    return res;
+  }
+  let best = Infinity, bestA: number[] = [];
+  const a: number[] = [];
+  const use = [0, 0, 0, 0];
+  const go = (i: number, acc: number) => {
+    if (acc >= best) return;
+    if (i === k) {
+      best = acc;
+      bestA = [...a];
+      return;
+    }
+    for (let s = 0; s < 4; s++) {
+      // sharing a side is allowed only when there are too many wires; the output never shares
+      const clash = use[s] ? (k <= 4 || wires[i].out || a.some((x, j) => x === s && wires[j].out) ? 1000 : 25 * use[s]) : 0;
+      a.push(s);
+      use[s]++;
+      go(i + 1, acc + cost[i][s] + clash);
+      use[s]--;
+      a.pop();
+    }
+  };
+  go(0, 0);
+  wires.forEach((w, i) => res.set(w.e.id, SIDES[bestA[i]]));
+  return res;
+}
+
+function summerSide(d: Diagram, n: DNode, e: DEdge): Dir {
+  return summerSides(d, n).get(e.id) ?? { dx: -1, dy: 0 };
 }
 
 /** Port where edge `e` enters its target node; dx/dy is the travel direction. */
@@ -156,10 +228,11 @@ export function inPort(d: Diagram, e: DEdge): Port {
     case 'output':
       return { x: n.x - 12, y: n.y, dx: 1, dy: 0 };
     case 'summer': {
-      const side = summerSide(d, n, e);
+      const sides = summerSides(d, n);
+      const side = sides.get(e.id) ?? { dx: -1, dy: 0 };
       // spread inputs that share a side so their wires stay distinguishable
       const same = inEdges(d, n.id).filter((x) => {
-        const sd = summerSide(d, n, x);
+        const sd = sides.get(x.id)!;
         return sd.dx === side.dx && sd.dy === side.dy;
       });
       let off = 0;
