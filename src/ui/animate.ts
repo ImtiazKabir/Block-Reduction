@@ -125,8 +125,9 @@ export function frameAt(a: Anim, now: number): Frame {
   const oldIds = new Map(from.nodes.map((n) => [n.id, n]));
   const newIds = new Map(to.nodes.map((n) => [n.id, n]));
   const tm = ease(seg(t, 0.12, 0.88));
-  const fadeOut = 1 - ease(seg(t, 0, 0.5));
-  const fadeIn = ease(seg(t, 0.5, 1));
+  // a crossfade, so the middle of the morph shows old and new parts together
+  const fadeOut = 1 - ease(seg(t, 0.1, 0.8));
+  const fadeIn = ease(seg(t, 0.2, 0.9));
 
   // where does each old node travel to?
   const target = (n: DNode): { x: number; y: number } => {

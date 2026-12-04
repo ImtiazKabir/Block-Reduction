@@ -98,20 +98,40 @@ export function AlgorithmBox({ current, done }: { current: number | null; done: 
 
 /* ----------------------------- modal ------------------------------ */
 
-export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+export function Modal({
+  title,
+  onClose,
+  children,
+  wide,
+  boxRef,
+  actions,
+  full,
+}: {
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+  wide?: boolean;
+  boxRef?: React.Ref<HTMLDivElement>;
+  actions?: React.ReactNode;
+  full?: boolean;
+}) {
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    // in full screen, Esc belongs to the browser (it leaves full screen first)
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && !document.fullscreenElement && !document.querySelector('.modal.full') && onClose();
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [onClose]);
   return (
     <div className="modal-back" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
+      <div ref={boxRef} className={`modal ${wide ? 'wide' : ''} ${full ? 'full' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
           <h3>{title}</h3>
-          <button className="icon" onClick={onClose} aria-label="Close">
-            ✕
-          </button>
+          <div className="row">
+            {actions}
+            <button className="icon" onClick={onClose} aria-label="Close">
+              ✕
+            </button>
+          </div>
         </div>
         {children}
       </div>
@@ -264,6 +284,8 @@ const PHASES: [string, number][] = [
   ['Transforming', MORPH],
   ['Result', SETTLE + HOLD],
 ];
+/** The moment shown when a phase is picked by hand. */
+const PHASE_AT = [0, INTRO + HL * 0.6, INTRO + HL + MORPH * 0.5, INTRO + HL + MORPH + SETTLE];
 
 export function DemoDialog({ ruleId, onClose }: { ruleId: number; onClose: () => void }) {
   const rule = RULES.find((r) => r.id === ruleId)!;
@@ -278,6 +300,46 @@ export function DemoDialog({ ruleId, onClose }: { ruleId: number; onClose: () =>
   const startRef = useRef(performance.now());
   const [elapsed, setElapsed] = useState(0);
   const [paused, setPaused] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+  // real full screen when the browser allows it, otherwise fill the window
+  const [native, setNative] = useState(false);
+  const [filled, setFilled] = useState(false);
+  const full = native || filled;
+
+  useEffect(() => {
+    const on = () => setNative(!!boxRef.current && document.fullscreenElement === boxRef.current);
+    document.addEventListener('fullscreenchange', on);
+    return () => {
+      document.removeEventListener('fullscreenchange', on);
+      if (document.fullscreenElement === boxRef.current) document.exitFullscreen().catch(() => {});
+    };
+  }, []);
+  const toggleFull = () => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+      return;
+    }
+    if (filled) {
+      setFilled(false);
+      return;
+    }
+    const box = boxRef.current;
+    if (!box?.requestFullscreen) return setFilled(true);
+    // some embedded browsers accept the request but never go full screen
+    const check = () => document.fullscreenElement !== box && setFilled(true);
+    box.requestFullscreen().then(() => setTimeout(check, 400), () => setFilled(true));
+    setTimeout(check, 1200);
+  };
+  const showPhase = (i: number) => {
+    setPaused(true);
+    setElapsed(PHASE_AT[i]);
+  };
+  const togglePlay = () => {
+    if (paused) {
+      startRef.current = performance.now() - elapsed;
+      setPaused(false);
+    } else setPaused(true);
+  };
 
   useEffect(() => {
     if (paused) return;
@@ -290,6 +352,27 @@ export function DemoDialog({ ruleId, onClose }: { ruleId: number; onClose: () =>
     return () => cancelAnimationFrame(raf);
   }, [paused]);
 
+  // keys for presenting: F full screen, Space play/pause, ← → previous/next stage
+  const keys = useRef({ toggleFull, togglePlay, showPhase, elapsed, filled });
+  keys.current = { toggleFull, togglePlay, showPhase, elapsed, filled };
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      const K = keys.current;
+      let a = 0;
+      const cur = PHASES.findIndex(([, d]) => (a += d) > K.elapsed);
+      if (e.key === 'Escape' && K.filled) K.toggleFull();
+      else if (e.key === 'f' || e.key === 'F') K.toggleFull();
+      else if (e.key === ' ') K.togglePlay();
+      else if (e.key === 'ArrowRight') K.showPhase(Math.min(PHASES.length - 1, cur + 1));
+      else if (e.key === 'ArrowLeft') K.showPhase(Math.max(0, cur - 1));
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, []);
+
   if (!data) return null;
   const anim: Anim = { from: data.before, to: data.after, result: data.result, ruleId, start: INTRO, hl: HL, morph: MORPH, settle: SETTLE };
   const frame =
@@ -301,17 +384,28 @@ export function DemoDialog({ ruleId, onClose }: { ruleId: number; onClose: () =>
   const phase = PHASES.findIndex(([, d]) => (acc += d) > elapsed);
 
   return (
-    <Modal title={`Rule ${rule.id}: ${rule.name}`} onClose={onClose} wide>
+    <Modal
+      title={`Rule ${rule.id}: ${rule.name}`}
+      onClose={onClose}
+      wide
+      boxRef={boxRef}
+      full={full}
+      actions={
+        <button className="icon" onClick={toggleFull} title={full ? 'Exit full screen (Esc)' : 'Full screen (F)'} aria-label={full ? 'Exit full screen' : 'Full screen'}>
+          {full ? '⤡' : '⤢'}
+        </button>
+      }
+    >
       <p className="demo-statement">{rule.statement}</p>
       <div className="demo-phases" aria-live="polite">
         {PHASES.map(([label], i) => (
-          <span key={label} className={i === phase ? 'on' : ''}>
+          <button key={label} className={i === phase ? 'on' : ''} onClick={() => showPhase(i)} title="Show this stage and pause">
             {label}
-          </span>
+          </button>
         ))}
       </div>
       <div className="demo-canvas">
-        <Canvas frame={frame} mode="reduce" fitKey={ruleId} interactive={false} />
+        <Canvas frame={frame} mode="reduce" fitKey={ruleId} interactive={false} maxFit={full ? 3 : 1.6} />
       </div>
       <div className={`demo-explain ${phase >= 2 ? 'show' : ''}`}>
         <p>{data.result.explanation}</p>
@@ -322,14 +416,7 @@ export function DemoDialog({ ruleId, onClose }: { ruleId: number; onClose: () =>
           <Tex tex={rule.formula} />
         </span>
         <div className="row">
-          <button
-            onClick={() => {
-              if (paused) {
-                startRef.current = performance.now() - elapsed;
-                setPaused(false);
-              } else setPaused(true);
-            }}
-          >
+          <button onClick={togglePlay} title="Play / pause (Space)">
             {paused ? '▶ Play' : '❚❚ Pause'}
           </button>
           <button

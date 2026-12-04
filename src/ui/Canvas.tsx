@@ -24,6 +24,8 @@ export interface CanvasProps {
   mode: 'build' | 'reduce';
   /** change this to re-fit the view to the diagram */
   fitKey: string | number;
+  /** largest zoom used when fitting (default 1.6) */
+  maxFit?: number;
   /** false while an animation plays */
   interactive?: boolean;
   /** build mode: right-drag (or left-drag in wire mode) draws wires */
@@ -101,7 +103,7 @@ export function Canvas(props: CanvasProps) {
 
   const fit = () => {
     const b = unionBox(frameRef.current.bounds);
-    const k = Math.max(0.15, Math.min(1.6, Math.min(size.w / b.w, size.h / b.h)));
+    const k = Math.max(0.15, Math.min(props.maxFit ?? 1.6, Math.min(size.w / b.w, size.h / b.h)));
     setView({ cx: b.x + b.w / 2, cy: b.y + b.h / 2, k });
   };
   // Fit when asked (fitKey) and, until the user pans or zooms, whenever the
@@ -115,7 +117,7 @@ export function Canvas(props: CanvasProps) {
     } else if (userMoved.current) return;
     fit();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.fitKey, size.w, size.h]);
+  }, [props.fitKey, props.maxFit, size.w, size.h]);
 
   /* --------------------------- coordinates ---------------------------- */
   const vb = { x: view.cx - size.w / 2 / view.k, y: view.cy - size.h / 2 / view.k, w: size.w / view.k, h: size.h / view.k };
